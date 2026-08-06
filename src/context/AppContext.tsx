@@ -4,6 +4,8 @@ import { loadDatabase, saveDatabase } from "../lib/storage";
 import { createDefaultDatabase, createId, normalizeRecipeSections } from "../data/defaultData";
 import { moveItem } from "../lib/recipeUtils";
 import { shouldReturnToMicrosoftSettings } from "../services/auth";
+import { screenFromUrl, screenToUrl } from "../lib/navigation";
+import { watchTheme } from "../lib/theme";
 
 interface AppContextValue {
   database: Database;
@@ -39,7 +41,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [database, setDatabaseState] = useState<Database>(createDefaultDatabase);
   const [loading, setLoading] = useState(true);
   const [storageError, setStorageError] = useState<string | null>(null);
-  const [screen, setScreen] = useState<Screen>(() => shouldReturnToMicrosoftSettings() ? { name: "settings" } : { name: "home" });
+  const [screen, setScreen] = useState<Screen>(() => shouldReturnToMicrosoftSettings() ? { name: "settings" } : screenFromUrl(window.location.href));
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const loaded = useRef(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -58,6 +60,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    window.history.replaceState({}, "", screenToUrl(screen, window.location.href));
+    const restoreScreen = () => {
+      setScreen(screenFromUrl(window.location.href));
+      window.scrollTo({ top: 0, behavior: "auto" });
+    };
+    window.addEventListener("popstate", restoreScreen);
+    return () => window.removeEventListener("popstate", restoreScreen);
+  }, []);
+
+  useEffect(() => {
+    if (!loaded.current) return;
+    return watchTheme(database.settings.theme);
+  }, [database.settings.theme, loading]);
+
+  useEffect(() => {
     if (!loaded.current) return;
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
@@ -70,6 +87,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const navigate = useCallback((next: Screen) => {
     setScreen(next);
+    window.history.pushState({}, "", screenToUrl(next, window.location.href));
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 

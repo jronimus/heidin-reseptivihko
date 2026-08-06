@@ -40,6 +40,6 @@ export const defaultUnits = (): MeasurementUnit[] => unitNames.map((abbreviation
 
 export const createDefaultDatabase = (): Database => ({
   schemaVersion: 2, recipes: [], categories: defaultCategories(), units: defaultUnits(),
-  settings: { includeImagesInPrint: true, printLayout: "normal", lastBackupAt: null, viewMode: "grid", syncEnabled: false },
+  settings: { includeImagesInPrint: true, printLayout: "normal", lastBackupAt: null, viewMode: "grid", syncEnabled: false, theme: "system" },
   draft: null, families: [], activeFamilyId: null, syncQueue: [], conflicts: [], history: [],
 });

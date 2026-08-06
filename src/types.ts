@@ -105,12 +105,15 @@ export interface ConflictRecord {
 
 export interface RecipeHistoryEntry { id: string; recipeId: string; savedAt: string; recipe: Recipe; }
 
+export type ThemePreference = "system" | "light" | "dark";
+
 export interface AppSettings {
   includeImagesInPrint: boolean;
   printLayout: "normal" | "compact";
   lastBackupAt: string | null;
   viewMode: "grid" | "list";
   syncEnabled: boolean;
+  theme: ThemePreference;
 }
 
 export interface Database {

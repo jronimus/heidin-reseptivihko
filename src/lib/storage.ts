@@ -4,6 +4,7 @@ import { openDB } from "idb";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import type { Database, Ingredient, Recipe, RecipeSection } from "../types";
 import { createDefaultDatabase, createId, flattenSections } from "../data/defaultData";
+import { normalizeThemePreference } from "./theme";
 
 export const runningInTauri = (): boolean => "__TAURI_INTERNALS__" in window;
 const browserKey = "heidin-reseptivihko-database";
@@ -164,7 +165,7 @@ export function migrateDatabase(input: Database): Database {
       ? input.categories.map((category, index) => ({ ...category, sortOrder: category.sortOrder ?? index }))
       : defaults.categories,
     units: Array.isArray(input.units) && input.units.length ? input.units : defaults.units,
-    settings: { ...defaults.settings, ...(input.settings ?? {}) },
+    settings: { ...defaults.settings, ...(input.settings ?? {}), theme: normalizeThemePreference(input.settings?.theme) },
     draft: input.draft ? migrateRecipe(input.draft) : null,
     families: Array.isArray(input.families) ? input.families : [],
     syncQueue: Array.isArray(input.syncQueue) ? input.syncQueue : [],
