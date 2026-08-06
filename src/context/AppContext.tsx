@@ -3,6 +3,7 @@ import type { Category, Database, MeasurementUnit, Recipe, Screen, ToastMessage 
 import { loadDatabase, saveDatabase } from "../lib/storage";
 import { createDefaultDatabase, createId, normalizeRecipeSections } from "../data/defaultData";
 import { moveItem } from "../lib/recipeUtils";
+import { shouldReturnToMicrosoftSettings } from "../services/auth";
 
 interface AppContextValue {
   database: Database;
@@ -38,7 +39,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [database, setDatabaseState] = useState<Database>(createDefaultDatabase);
   const [loading, setLoading] = useState(true);
   const [storageError, setStorageError] = useState<string | null>(null);
-  const [screen, setScreen] = useState<Screen>({ name: "home" });
+  const [screen, setScreen] = useState<Screen>(() => shouldReturnToMicrosoftSettings() ? { name: "settings" } : { name: "home" });
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const loaded = useRef(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
