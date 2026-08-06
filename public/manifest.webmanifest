@@ -1,0 +1,12 @@
+{
+  "name": "Heidin Reseptivihko",
+  "short_name": "Reseptivihko",
+  "description": "Perheen reseptit turvallisesti myös puhelimessa ja tabletissa.",
+  "lang": "fi",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f2eb",
+  "theme_color": "#6d2f36",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

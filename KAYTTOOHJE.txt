@@ -1,0 +1,15 @@
+HEIDIN RESEPTIVIHKO 2.0 – PIKAOHJE
+
+1. Asenna sovellus asennustiedostosta tai avaa siirrettävä versio tiedostosta Heidin-Reseptivihko.exe.
+
+2. Lisää resepti painamalla ”Uusi resepti”. Reseptiin voi tehdä useita osioita, kuten Pohja, Täyte ja Kuorrute.
+
+3. Tuo vanhoja reseptejä painamalla ”Tuo Word-reseptejä”. Tarkista tunnistetut osiot ja paina ”Tuo reseptit”.
+
+4. Tulosta, tallenna PDF tai vie muokattava Word-tiedosto reseptin ”Tulosta ja vie” -valikosta.
+
+5. Tee varmuuskopio kohdasta ”Asetukset”. Varmuuskopio sisältää reseptit, kuvat, roskakorin, kategoriat, yksiköt ja asetukset. Sen voi tallentaa USB-muistitikulle.
+
+6. Microsoft-tili ja OneDrive-synkronointi ovat vapaaehtoisia. Ilman niitä kaikki tiedot säilyvät vain tällä laitteella ja sovellus toimii ilman internetyhteyttä.
+
+USB-SIIRTO: toiselle tietokoneelle asentamista varten riittää yksi asennustiedosto. Siirrettävää versiota käytettäessä kopioi Heidin-Reseptivihko.exe ja tämä ohje. Reseptit siirretään erillisellä varmuuskopiotiedostolla.

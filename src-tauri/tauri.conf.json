@@ -1,0 +1,55 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Heidin Reseptivihko",
+  "version": "2.0.0",
+  "identifier": "fi.reseptivihko.heidin",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Heidin Reseptivihko",
+        "width": 1440,
+        "height": 920,
+        "minWidth": 900,
+        "minHeight": 640,
+        "resizable": true,
+        "fullscreen": false,
+        "center": true,
+        "decorations": true
+      }
+    ],
+    "security": { "csp": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src ipc: http://ipc.localhost https://graph.microsoft.com https://login.microsoftonline.com; frame-src https://login.microsoftonline.com" }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "Heidin Reseptivihko",
+    "copyright": "© 2026 Heidin Reseptivihko",
+    "category": "Lifestyle",
+    "shortDescription": "Oma paikallinen reseptivihko",
+    "longDescription": "Tyylikäs, täysin paikallinen reseptivihko Windowsille.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "installMode": "currentUser",
+        "displayLanguageSelector": false,
+        "languages": ["Finnish"],
+        "customLanguageFiles": {
+          "Finnish": "installer/Finnish.nsh"
+        }
+      }
+    }
+  }
+}
