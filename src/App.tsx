@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { LoaderCircle } from "lucide-react";
 import { Layout } from "./components/Layout";
+import { UpdateManager } from "./components/UpdateManager";
 import { useApp } from "./context/AppContext";
 import { HomeView } from "./views/HomeView";
 const CategoriesView = lazy(() => import("./views/CategoriesView").then((module) => ({ default: module.CategoriesView })));
@@ -23,5 +24,5 @@ export default function App() {
     case "settings": content = <SettingsView />; break;
     default: content = <HomeView />;
   }
-  return <Layout><Suspense fallback={<div className="page loading-page"><LoaderCircle className="spin" /><p>Avataan näkymää…</p></div>}>{content}</Suspense></Layout>;
+  return <><Layout><Suspense fallback={<div className="page loading-page"><LoaderCircle className="spin" /><p>Avataan näkymää…</p></div>}>{content}</Suspense></Layout><UpdateManager /></>;
 }
