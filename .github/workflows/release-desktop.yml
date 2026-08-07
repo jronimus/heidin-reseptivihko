@@ -37,6 +37,7 @@ jobs:
             Versio 2.1.1 korjaa Microsoft-kirjautumisen asennetussa Windows-sovelluksessa.
             Versio 2.1.2 korjaa perheen löytymisen ja reseptien automaattisen monilaitesynkronoinnin.
             Versio 2.1.3 korjaa asennetun Windows-sovelluksen OneDrive-verkkoyhteyden.
+            Versio 2.1.4 näyttää kirjautuneen Microsoft-tilin tarkan sähköpostiosoitteen.
           releaseDraft: false
           prerelease: false
           updaterJsonPreferNsis: true
