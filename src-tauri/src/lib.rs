@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
+    collections::HashMap,
     fs::{self, File},
     io::{Read, Write},
     net::{TcpListener, TcpStream},
@@ -57,6 +58,14 @@ struct MicrosoftTokenResponse {
 struct MicrosoftErrorResponse {
     error: Option<String>,
     error_description: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MicrosoftGraphResponse {
+    status: u16,
+    content_type: String,
+    body_base64: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -417,6 +426,82 @@ async fn microsoft_access_token(app: AppHandle, client_id: String) -> Result<Str
     Ok(session.access_token)
 }
 
+fn microsoft_graph_url(path_or_url: &str) -> Result<Url, String> {
+    let url = if path_or_url.starts_with("https://") {
+        Url::parse(path_or_url)
+            .map_err(|error| format!("OneDrive-osoite ei ollut kelvollinen: {error}"))?
+    } else if path_or_url.starts_with('/') {
+        Url::parse(&format!("https://graph.microsoft.com/v1.0{path_or_url}"))
+            .map_err(|error| format!("OneDrive-osoitetta ei voitu muodostaa: {error}"))?
+    } else {
+        return Err("OneDrive-osoite ei ollut kelvollinen.".to_string());
+    };
+    if url.scheme() != "https"
+        || url.host_str() != Some("graph.microsoft.com")
+        || !url.path().starts_with("/v1.0/")
+    {
+        return Err("Sovellus esti tuntemattoman OneDrive-osoitteen.".to_string());
+    }
+    Ok(url)
+}
+
+#[tauri::command]
+async fn microsoft_graph_request(
+    app: AppHandle,
+    client_id: String,
+    path_or_url: String,
+    method: String,
+    headers: HashMap<String, String>,
+    body_base64: Option<String>,
+) -> Result<MicrosoftGraphResponse, String> {
+    let url = microsoft_graph_url(&path_or_url)?;
+    let method = reqwest::Method::from_bytes(method.as_bytes())
+        .map_err(|_| "OneDrive-pyynnön tyyppi ei ollut kelvollinen.".to_string())?;
+    if !matches!(
+        method,
+        reqwest::Method::GET
+            | reqwest::Method::POST
+            | reqwest::Method::PUT
+            | reqwest::Method::DELETE
+    ) {
+        return Err("OneDrive-pyynnön tyyppi ei ollut sallittu.".to_string());
+    }
+    let token = microsoft_access_token(app, client_id).await?;
+    let client = reqwest::Client::new();
+    let mut request = client.request(method, url).bearer_auth(token);
+    for (name, value) in headers {
+        if name.eq_ignore_ascii_case("content-type") || name.eq_ignore_ascii_case("if-match") {
+            request = request.header(name, value);
+        }
+    }
+    if let Some(encoded) = body_base64 {
+        let body = base64::engine::general_purpose::STANDARD
+            .decode(encoded)
+            .map_err(|_| "OneDriveen lähetettävää sisältöä ei voitu lukea.".to_string())?;
+        request = request.body(body);
+    }
+    let response = request
+        .send()
+        .await
+        .map_err(|error| format!("OneDrive-yhteyttä ei voitu muodostaa: {error}"))?;
+    let status = response.status().as_u16();
+    let content_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_string();
+    let body = response
+        .bytes()
+        .await
+        .map_err(|error| format!("OneDriven vastausta ei voitu lukea: {error}"))?;
+    Ok(MicrosoftGraphResponse {
+        status,
+        content_type,
+        body_base64: base64::engine::general_purpose::STANDARD.encode(body),
+    })
+}
+
 #[tauri::command]
 fn microsoft_sign_out(app: AppHandle) -> Result<MicrosoftAuthState, String> {
     remove_microsoft_session(&app)?;
@@ -600,6 +685,7 @@ pub fn run() {
             microsoft_auth_state,
             microsoft_sign_in,
             microsoft_access_token,
+            microsoft_graph_request,
             microsoft_sign_out
         ])
         .run(tauri::generate_context!())
@@ -679,5 +765,13 @@ mod tests {
     fn palautus_lukee_kirjautumiskoodin() {
         let result = callback_result("/?code=abc123&state=oikea", "oikea");
         assert_eq!(result.as_deref(), Ok("abc123"));
+    }
+
+    #[test]
+    fn graph_välitys_hyväksyy_vain_microsoft_graphin() {
+        assert!(microsoft_graph_url("/me/drive/root").is_ok());
+        assert!(microsoft_graph_url("https://graph.microsoft.com/v1.0/me/drive").is_ok());
+        assert!(microsoft_graph_url("https://example.com/v1.0/me/drive").is_err());
+        assert!(microsoft_graph_url("http://graph.microsoft.com/v1.0/me/drive").is_err());
     }
 }
