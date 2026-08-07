@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Heidin Reseptivihkon työpöytäoikeudet",
   "windows": ["main"],
-  "permissions": ["core:default", "dialog:allow-open", "dialog:allow-save", "updater:default"]
+  "permissions": ["core:default", "dialog:allow-open", "dialog:allow-save", "opener:default", "updater:default"]
 }

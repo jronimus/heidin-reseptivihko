@@ -34,6 +34,7 @@ jobs:
             Windows-asennuspaketti ja automaattisen päivityksen tiedostot.
 
             Asenna ensimmäisellä kerralla setup.exe. Versiosta 2.1.0 alkaen sovellus osaa päivittää itsensä verkon yli.
+            Versio 2.1.1 korjaa Microsoft-kirjautumisen asennetussa Windows-sovelluksessa.
           releaseDraft: false
           prerelease: false
           updaterJsonPreferNsis: true
