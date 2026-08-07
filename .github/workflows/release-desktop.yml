@@ -35,6 +35,7 @@ jobs:
 
             Asenna ensimmäisellä kerralla setup.exe. Versiosta 2.1.0 alkaen sovellus osaa päivittää itsensä verkon yli.
             Versio 2.1.1 korjaa Microsoft-kirjautumisen asennetussa Windows-sovelluksessa.
+            Versio 2.1.2 korjaa perheen löytymisen ja reseptien automaattisen monilaitesynkronoinnin.
           releaseDraft: false
           prerelease: false
           updaterJsonPreferNsis: true

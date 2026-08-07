@@ -12,7 +12,7 @@ const items: Array<{ screen: Screen; label: string; icon: typeof Home }> = [
 ];
 
 export function Layout({ children }: { children: React.ReactNode }) {
-  const { screen, navigate, database, storageError } = useApp();
+  const { screen, navigate, database, storageError, syncing, syncError } = useApp();
   const [menuOpen, setMenuOpen] = useState(false);
   const activeRecipes = database.recipes.filter((recipe) => !recipe.deletedAt).length;
   const isActive = (target: Screen) => target.name === screen.name;
@@ -42,7 +42,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <button className="button primary full" onClick={() => { navigate({ name: "editor" }); setMenuOpen(false); }}><Plus /> Uusi resepti</button>
           <button className="button ghost full" onClick={() => { navigate({ name: "import" }); setMenuOpen(false); }}><Import /> Tuo Word-reseptejä</button>
         </div>
-        <div className="sidebar-note"><FolderHeart /><span>{database.settings.syncEnabled ? `Synkronointi: ${database.syncQueue.length ? `${database.syncQueue.length} muutosta jonossa` : "ajan tasalla"}` : "Paikallinen tila · ei pilviyhteyttä"}</span></div>
+        <div className="sidebar-note"><FolderHeart /><span>{syncing ? "Synkronoidaan OneDriveen…" : syncError ? "Synkronointi vaatii huomiota" : database.settings.syncEnabled ? `Synkronointi: ${database.syncQueue.length ? `${database.syncQueue.length} muutosta jonossa` : "ajan tasalla"}` : "Paikallinen tila · ei pilviyhteyttä"}</span></div>
       </aside>
       {menuOpen && <div className="menu-scrim no-print" onClick={() => setMenuOpen(false)} />}
       <main className="main-content">

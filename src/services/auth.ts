@@ -5,6 +5,11 @@ const clientId = import.meta.env.VITE_MICROSOFT_CLIENT_ID?.trim() ?? "";
 const scopes = ["openid", "profile", "offline_access", "User.Read", "Files.ReadWrite"];
 const settingsReturnKey = "heidin-reseptivihko:microsoft-return-settings";
 const runningInTauri = (): boolean => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+export const microsoftAuthChangedEvent = "heidin-reseptivihko:microsoft-auth-changed";
+
+function notifyAuthChanged(state: AuthState): void {
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(microsoftAuthChangedEvent, { detail: state }));
+}
 
 export function shouldReturnToMicrosoftSettings(): boolean {
   if (runningInTauri()) return false;
@@ -94,6 +99,7 @@ class MicrosoftAuthService {
     if (runningInTauri()) {
       const state = await invoke<AuthState>("microsoft_sign_in", { clientId });
       this.initialization = Promise.resolve(state);
+      notifyAuthChanged(state);
       return state;
     }
     if (!this.browserClient) throw new Error("Microsoft-kirjautumista ei ole vielä määritetty tälle sivulle.");
@@ -120,6 +126,7 @@ class MicrosoftAuthService {
     if (runningInTauri()) {
       const state = await invoke<AuthState>("microsoft_sign_out");
       this.initialization = Promise.resolve(state);
+      notifyAuthChanged(state);
       return state;
     }
     if (!this.browserClient) return;

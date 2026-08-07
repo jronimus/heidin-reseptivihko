@@ -10,6 +10,6 @@ HEIDIN RESEPTIVIHKO 2.0 – PIKAOHJE
 
 5. Tee varmuuskopio kohdasta ”Asetukset”. Varmuuskopio sisältää reseptit, kuvat, roskakorin, kategoriat, yksiköt ja asetukset. Sen voi tallentaa USB-muistitikulle.
 
-6. Microsoft-tili ja OneDrive-synkronointi ovat vapaaehtoisia. Ilman niitä kaikki tiedot säilyvät vain tällä laitteella ja sovellus toimii ilman internetyhteyttä.
+6. Microsoft-tili ja OneDrive-synkronointi ovat vapaaehtoisia. Kirjautuneena perheet löytyvät OneDrivesta ja reseptit synkronoituvat automaattisesti laitteiden välillä. Ilman tiliä kaikki tiedot säilyvät vain tällä laitteella ja sovellus toimii ilman internetyhteyttä.
 
 USB-SIIRTO: toiselle tietokoneelle asentamista varten riittää yksi asennustiedosto. Siirrettävää versiota käytettäessä kopioi Heidin-Reseptivihko.exe ja tämä ohje. Reseptit siirretään erillisellä varmuuskopiotiedostolla.

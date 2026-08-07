@@ -1,6 +1,6 @@
 [package]
 name = "heidin-reseptivihko"
-version = "2.1.1"
+version = "2.1.2"
 description = "Paikallinen digitaalinen reseptivihko"
 authors = ["Heidin Reseptivihko"]
 edition = "2021"

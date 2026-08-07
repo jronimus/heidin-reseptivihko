@@ -1,16 +1,17 @@
 import type { Family, FamilyRole, Recipe } from "../types";
 import { createId } from "../data/defaultData";
-import { graphClient, type GraphClient } from "./graphClient";
+import { GraphError, graphClient, type GraphClient } from "./graphClient";
 
-export interface DriveItem { id: string; name: string; eTag?: string; parentReference?: { driveId?: string; path?: string }; remoteItem?: { id: string; parentReference?: { driveId?: string } }; deleted?: unknown; }
+export interface DriveItem { id: string; name: string; eTag?: string; folder?: unknown; parentReference?: { driveId?: string; path?: string }; remoteItem?: { id: string; name?: string; folder?: unknown; parentReference?: { driveId?: string; path?: string } }; deleted?: unknown; }
 interface DeltaPage { value: DriveItem[]; "@odata.nextLink"?: string; "@odata.deltaLink"?: string; }
 const encodePath = (value: string) => value.split("/").map(encodeURIComponent).join("/");
+const familyRootName = "Heidin Reseptivihko Perheet";
 
 export class OneDriveService {
   constructor(private graph: GraphClient = graphClient) {}
   private async createFolder(parent: string, name: string): Promise<DriveItem> { return this.graph.request(parent + "/children", { method: "POST", body: JSON.stringify({ name, folder: {}, "@microsoft.graph.conflictBehavior": "rename" }) }); }
   async createFamily(name: string, ownerAccountId: string): Promise<Family> {
-    const appRoot = await this.ensurePath("Heidin Reseptivihko Perheet"); const familyId = createId();
+    const appRoot = await this.ensurePath(familyRootName); const familyId = createId();
     const root = await this.createFolder(`/me/drive/items/${appRoot.id}`, `${name} (${familyId.slice(0, 8)})`);
     for (const folder of ["recipes", "images", "thumbnails", "history", "trash", "settings", "members"]) await this.createFolder(`/me/drive/items/${root.id}`, folder);
     const family: Family = { id: familyId, name, ownerAccountId, driveId: root.parentReference?.driveId ?? "", rootItemId: root.id, role: "owner", members: [], deltaLink: null, lastSyncedAt: null };
@@ -64,6 +65,55 @@ export class OneDriveService {
     await this.graph.request(`/drives/${family.driveId}/items/${family.rootItemId}/invite`, { method: "POST", body: JSON.stringify({ recipients: [{ email }], message: `Sinut on kutsuttu perheen ${family.name} reseptivihkoon.`, requireSignIn: true, sendInvitation: true, roles: [role === "editor" ? "write" : "read"] }) });
   }
   async sharedFamilies(): Promise<DriveItem[]> { const result = await this.graph.request<{ value: DriveItem[] }>("/me/drive/sharedWithMe?allowexternal=true"); return result.value; }
+  private async ownedFamilyRoots(): Promise<DriveItem[]> {
+    try {
+      const result = await this.graph.request<{ value: DriveItem[] }>(`/me/drive/root:/${encodePath(familyRootName)}:/children?$select=id,name,folder,parentReference`);
+      return result.value.filter((item) => item.folder);
+    } catch (error) {
+      if (error instanceof GraphError && error.status === 404) return [];
+      throw error;
+    }
+  }
+  async discoverFamilies(username: string): Promise<Family[]> {
+    const owned = (await this.ownedFamilyRoots()).map((item) => ({ item, owned: true }));
+    const shared = (await this.sharedFamilies())
+      .filter((item) => item.remoteItem?.id && item.remoteItem.parentReference?.driveId)
+      .map((item) => ({ item, owned: false }));
+    const discovered: Family[] = [];
+    for (const candidate of [...owned, ...shared]) {
+      const driveId = candidate.owned ? candidate.item.parentReference?.driveId : candidate.item.remoteItem?.parentReference?.driveId;
+      const rootItemId = candidate.owned ? candidate.item.id : candidate.item.remoteItem?.id;
+      if (!driveId || !rootItemId) continue;
+      const placeholder: Family = { id: rootItemId, name: candidate.item.name, ownerAccountId: "", driveId, rootItemId, role: candidate.owned ? "owner" : "editor", members: [], deltaLink: null, lastSyncedAt: null };
+      try {
+        const stored = (await this.getJson<Family>(placeholder, "settings/family.json")).value;
+        const memberRole = stored.members.find((member) => member.email.toLocaleLowerCase() === username.toLocaleLowerCase())?.role;
+        discovered.push({
+          ...stored,
+          driveId,
+          rootItemId,
+          role: candidate.owned ? "owner" : memberRole ?? "editor",
+          deltaLink: null,
+          lastSyncedAt: null,
+        });
+      } catch {
+        // Other shared OneDrive folders are expected and are not recipe families.
+      }
+    }
+    return [...new Map(discovered.map((family) => [family.id, family])).values()];
+  }
+  private async children(family: Family, path: string): Promise<DriveItem[]> {
+    let next = `/drives/${family.driveId}/items/${family.rootItemId}:/${encodePath(path)}:/children?$select=id,name,eTag,deleted,parentReference`;
+    const items: DriveItem[] = [];
+    while (next) {
+      const page = await this.graph.request<{ value: DriveItem[]; "@odata.nextLink"?: string }>(next);
+      items.push(...page.value);
+      next = page["@odata.nextLink"] ?? "";
+    }
+    return items;
+  }
+  async recipeItems(family: Family): Promise<DriveItem[]> { return (await this.children(family, "recipes")).filter((item) => item.name.endsWith(".json")); }
+  async trashItems(family: Family): Promise<DriveItem[]> { return (await this.children(family, "trash")).filter((item) => item.name.endsWith(".json")); }
   async delta(family: Family): Promise<{ changes: DriveItem[]; deltaLink: string }> {
     let next = family.deltaLink ?? `/drives/${family.driveId}/items/${family.rootItemId}/delta`; const changes: DriveItem[] = []; let deltaLink = family.deltaLink ?? "";
     do { const page = await this.graph.request<DeltaPage>(next); changes.push(...page.value); next = page["@odata.nextLink"] ?? ""; deltaLink = page["@odata.deltaLink"] ?? deltaLink; } while (next);

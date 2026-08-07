@@ -5,6 +5,39 @@ import { oneDriveService, type DriveItem, type OneDriveService } from "./oneDriv
 
 export class SyncService {
   constructor(private drive: OneDriveService = oneDriveService) {}
+  mergeConcurrentChanges(base: Database, synced: Database, latest: Database): Database {
+    const baseQueueIds = new Set(base.syncQueue.map((operation) => operation.id));
+    const concurrentOperations = latest.syncQueue.filter((operation) => !baseQueueIds.has(operation.id));
+    const locallyChangedRecipeIds = new Set(
+      concurrentOperations
+        .filter((operation) => operation.entityType === "recipe" || operation.entityType === "trash")
+        .map((operation) => operation.entityId),
+    );
+    const latestRecipes = new Map(latest.recipes.map((recipe) => [recipe.id, recipe]));
+    const recipes = synced.recipes.map((recipe) => {
+      const local = latestRecipes.get(recipe.id);
+      if (!local) return recipe;
+      if (locallyChangedRecipeIds.has(recipe.id)) return local;
+      return local.lastViewedAt !== recipe.lastViewedAt ? { ...recipe, lastViewedAt: local.lastViewedAt } : recipe;
+    });
+    const recipeIds = new Set(recipes.map((recipe) => recipe.id));
+    for (const recipe of latest.recipes) if (!recipeIds.has(recipe.id)) recipes.push(recipe);
+
+    const syncedQueueIds = new Set(synced.syncQueue.map((operation) => operation.id));
+    const syncQueue = [...synced.syncQueue, ...concurrentOperations.filter((operation) => !syncedQueueIds.has(operation.id))];
+    const conflictIds = new Set(synced.conflicts.map((conflict) => conflict.id));
+    const conflicts = [...synced.conflicts, ...latest.conflicts.filter((conflict) => !conflictIds.has(conflict.id))];
+
+    return {
+      ...latest,
+      recipes,
+      families: synced.families,
+      activeFamilyId: synced.activeFamilyId,
+      settings: { ...latest.settings, syncEnabled: synced.settings.syncEnabled },
+      syncQueue,
+      conflicts,
+    };
+  }
   detectConflict(local: Recipe, remote: Recipe, familyId: string): ConflictRecord | null {
     if (local.sync.eTag && remote.sync.eTag && local.sync.eTag !== remote.sync.eTag && local.updatedAt !== remote.updatedAt) return { id: createId(), familyId, recipeId: local.id, localRecipe: local, remoteRecipe: remote, detectedAt: new Date().toISOString() };
     return null;
@@ -18,6 +51,7 @@ export class SyncService {
           const item = await this.drive.putRecipe(family, recipe); recipes = recipes.map((value) => value.id === recipe.id ? { ...value, sync: { ...value.sync, eTag: item.eTag ?? null, status: "synced", lastSyncedAt: new Date().toISOString() } } : value);
         } else if (operation.entityType === "recipe" && operation.action === "delete") await this.drive.deletePath(family, `recipes/${operation.entityId}.json`);
         else if (operation.entityType === "trash" && operation.action === "upsert") { const recipe = recipes.find((item) => item.id === operation.entityId); if (recipe) { await this.drive.putJson(family, `trash/${recipe.id}.json`, recipe); await this.drive.deletePath(family, `recipes/${recipe.id}.json`, recipe.sync.eTag); } }
+        else if (operation.entityType === "trash" && operation.action === "delete") await this.drive.deletePath(family, `trash/${operation.entityId}.json`);
       } catch (error) {
         if (error instanceof GraphError && error.status === 412) { recipes = recipes.map((recipe) => recipe.id === operation.entityId ? { ...recipe, sync: { ...recipe.sync, status: "conflict" } } : recipe); }
         else remaining.push({ ...operation, attempts: operation.attempts + 1, lastError: error instanceof Error ? error.message : "Tuntematon synkronointivirhe" });
@@ -25,16 +59,65 @@ export class SyncService {
     }
     return { ...database, recipes, conflicts, syncQueue: [...database.syncQueue.filter((item) => item.familyId !== family.id), ...remaining] };
   }
+  queueLocalRecipes(database: Database, family: Family): Database {
+    const alreadyQueued = new Set(database.syncQueue.filter((item) => item.familyId === family.id && item.entityType === "recipe").map((item) => item.entityId));
+    const localRecipes = database.recipes.filter((recipe) => !recipe.deletedAt && (recipe.sync.status === "local" || recipe.sync.status === "pending") && !alreadyQueued.has(recipe.id));
+    if (!localRecipes.length && database.settings.syncEnabled && database.activeFamilyId === family.id) return database;
+    const queuedAt = new Date().toISOString();
+    return {
+      ...database,
+      activeFamilyId: family.id,
+      settings: { ...database.settings, syncEnabled: true },
+      recipes: database.recipes.map((recipe) => localRecipes.some((local) => local.id === recipe.id) ? { ...recipe, sync: { ...recipe.sync, status: "pending" } } : recipe),
+      syncQueue: [
+        ...database.syncQueue,
+        ...localRecipes.map((recipe) => ({ id: createId(), familyId: family.id, entityType: "recipe" as const, entityId: recipe.id, action: "upsert" as const, queuedAt, attempts: 0, lastError: null })),
+      ],
+    };
+  }
   async pull(database: Database, family: Family, changes: DriveItem[]): Promise<Database> {
     let recipes = [...database.recipes]; const conflicts = [...database.conflicts];
-    for (const item of changes.filter((change) => change.name.endsWith(".json") && change.parentReference?.path?.includes("/recipes"))) {
+    for (const item of changes.filter((change) => change.name.endsWith(".json"))) {
       const recipeId = item.name.replace(/\.json$/, ""); const local = recipes.find((recipe) => recipe.id === recipeId);
       if (item.deleted) { if (local) recipes = recipes.map((recipe) => recipe.id === recipeId ? { ...recipe, deletedAt: recipe.deletedAt ?? new Date().toISOString(), sync: { ...recipe.sync, status: "synced" } } : recipe); continue; }
+      if (local?.sync.status === "synced" && local.sync.eTag && local.sync.eTag === item.eTag) continue;
       const remote = await this.drive.getRecipeByItem(family, item);
-      if (local?.sync.status === "pending") { const conflict = this.detectConflict(local, remote, family.id); if (conflict) { conflicts.push(conflict); recipes = recipes.map((recipe) => recipe.id === recipeId ? { ...recipe, sync: { ...recipe.sync, status: "conflict" } } : recipe); continue; } }
+      if (local?.sync.status === "pending" || local?.sync.status === "conflict") {
+        const conflict = this.detectConflict(local, remote, family.id);
+        if (conflict && !conflicts.some((existing) => existing.familyId === family.id && existing.recipeId === recipeId)) conflicts.push(conflict);
+        recipes = recipes.map((recipe) => recipe.id === recipeId ? { ...recipe, sync: { ...recipe.sync, status: conflict ? "conflict" : recipe.sync.status } } : recipe);
+        continue;
+      }
       recipes = local ? recipes.map((recipe) => recipe.id === recipeId ? remote : recipe) : [remote, ...recipes];
     }
     return { ...database, recipes, conflicts };
+  }
+  async pullTrash(database: Database, family: Family, changes: DriveItem[]): Promise<Database> {
+    let recipes = [...database.recipes];
+    for (const item of changes.filter((change) => change.name.endsWith(".json") && !change.deleted)) {
+      const remote = await this.drive.getRecipeByItem(family, item);
+      const deleted = { ...remote, deletedAt: remote.deletedAt ?? new Date().toISOString(), sync: { ...remote.sync, status: "synced" as const } };
+      const local = recipes.find((recipe) => recipe.id === deleted.id);
+      if (local && (local.sync.status === "pending" || local.sync.status === "conflict")) continue;
+      recipes = recipes.some((recipe) => recipe.id === deleted.id)
+        ? recipes.map((recipe) => recipe.id === deleted.id ? deleted : recipe)
+        : [deleted, ...recipes];
+    }
+    return { ...database, recipes };
+  }
+  async synchronize(database: Database, family: Family): Promise<{ database: Database; changeCount: number }> {
+    let next = this.queueLocalRecipes(database, family);
+    next = await this.flush(next, family);
+    const recipeItems = await this.drive.recipeItems(family);
+    next = await this.pull(next, family, recipeItems);
+    const trashItems = await this.drive.trashItems(family);
+    next = await this.pullTrash(next, family, trashItems);
+    const syncedAt = new Date().toISOString();
+    next = {
+      ...next,
+      families: next.families.map((item) => item.id === family.id ? { ...item, lastSyncedAt: syncedAt } : item),
+    };
+    return { database: next, changeCount: recipeItems.length + trashItems.length };
   }
 }
 
