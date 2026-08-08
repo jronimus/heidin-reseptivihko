@@ -26,6 +26,13 @@ describe("ainesosan tunnistus", () => {
   it.each(["1½", "1 1/2", "2–3", "noin 2", "ripaus", "maun mukaan"])("säilyttää vapaan määrän %s tekstinä", (quantity) => {
     expect(parseIngredientLine(`${quantity} tl suolaa`).quantityText).toBe(quantity);
   });
+
+  it("säilyttää yksiköttömän sanallisen määrän eikä keksi yksikköä", () => {
+    const ingredient = parseIngredientLine("puoli patonkia");
+    expect(ingredient.quantityText).toBe("puoli");
+    expect(ingredient.unit).toBe("");
+    expect(ingredient.name).toBe("patonkia");
+  });
 });
 
 describe("kokonaisaika", () => {

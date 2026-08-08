@@ -142,13 +142,16 @@ function migrateRecipe(value: Partial<Recipe>): Recipe {
     : [{ id: createId(), title: "", ingredients: oldIngredients, instructionSteps: oldSteps, notes: "", sortOrder: 0 }];
   const flat = flattenSections(sections);
   const now = new Date().toISOString();
+  const rating = typeof value.rating === "number" && Number.isFinite(value.rating)
+    ? Math.round(Math.max(0, Math.min(5, value.rating)) * 10) / 10
+    : null;
   return {
     ...(defaults ?? {}),
     id: value.id ?? createId(), title: value.title ?? "", description: value.description ?? "", sections,
     ingredients: flat.ingredients, steps: flat.steps, servings: value.servings ?? null, prepMinutes: value.prepMinutes ?? null,
     cookMinutes: value.cookMinutes ?? null, totalMinutes: value.totalMinutes ?? null, temperature: value.temperature ?? "",
     categoryIds: value.categoryIds ?? [], tags: value.tags ?? [], favorite: value.favorite ?? false, images: value.images ?? [],
-    source: value.source ?? "", notes: value.notes ?? "", originalText: value.originalText ?? "", createdAt: value.createdAt ?? now,
+    source: value.source ?? "", notes: value.notes ?? "", rating, ratingComment: value.ratingComment ?? "", originalText: value.originalText ?? "", createdAt: value.createdAt ?? now,
     updatedAt: value.updatedAt ?? now, deletedAt: value.deletedAt ?? null, lastViewedAt: value.lastViewedAt ?? null,
     sync: { version: value.sync?.version ?? 1, updatedBy: value.sync?.updatedBy ?? "paikallinen", eTag: value.sync?.eTag ?? null, status: value.sync?.status ?? "local", lastSyncedAt: value.sync?.lastSyncedAt ?? null },
   };
@@ -159,7 +162,7 @@ export function migrateDatabase(input: Database): Database {
   return {
     ...defaults,
     ...input,
-    schemaVersion: 2,
+    schemaVersion: 3,
     recipes: Array.isArray(input.recipes) ? input.recipes.map(migrateRecipe) : [],
     categories: Array.isArray(input.categories) && input.categories.length
       ? input.categories.map((category, index) => ({ ...category, sortOrder: category.sortOrder ?? index }))

@@ -29,7 +29,7 @@ export const createEmptyRecipe = (): Recipe => {
   return {
     id: createId(), title: "", description: "", sections, ...flattenSections(sections), servings: null,
     prepMinutes: null, cookMinutes: null, totalMinutes: null, temperature: "", categoryIds: [], tags: [],
-    favorite: false, images: [], source: "", notes: "", originalText: "", createdAt: now, updatedAt: now,
+    favorite: false, images: [], source: "", notes: "", rating: null, ratingComment: "", originalText: "", createdAt: now, updatedAt: now,
     deletedAt: null, lastViewedAt: null,
     sync: { version: 1, updatedBy: "paikallinen", eTag: null, status: "local", lastSyncedAt: null },
   };
@@ -39,7 +39,7 @@ export const defaultCategories = (): Category[] => categoryNames.map((name, inde
 export const defaultUnits = (): MeasurementUnit[] => unitNames.map((abbreviation, index) => ({ id: `unit-${abbreviation}`, name: abbreviation, abbreviation, sortOrder: index }));
 
 export const createDefaultDatabase = (): Database => ({
-  schemaVersion: 2, recipes: [], categories: defaultCategories(), units: defaultUnits(),
+  schemaVersion: 3, recipes: [], categories: defaultCategories(), units: defaultUnits(),
   settings: { includeImagesInPrint: true, printLayout: "normal", lastBackupAt: null, viewMode: "grid", syncEnabled: false, theme: "system" },
   draft: null, families: [], activeFamilyId: null, syncQueue: [], conflicts: [], history: [],
 });

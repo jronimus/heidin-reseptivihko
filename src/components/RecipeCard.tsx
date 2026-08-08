@@ -1,4 +1,4 @@
-import { Clock3, Heart, Image as ImageIcon, Utensils } from "lucide-react";
+import { Clock3, Heart, Image as ImageIcon, Star, Utensils } from "lucide-react";
 import { useApp } from "../context/AppContext";
 import type { Recipe } from "../types";
 import { formatMinutes, totalMinutes } from "../lib/recipeUtils";
@@ -35,7 +35,7 @@ export function RecipeCard({ recipe, compact = false }: { recipe: Recipe; compac
         <div className="category-line">{categories.slice(0, 2).map((category) => <span key={category.id} style={{ "--category": category.color } as React.CSSProperties}>{category.name}</span>)}</div>
         <h3>{recipe.title}</h3>
         {recipe.description && <p>{recipe.description}</p>}
-        <div className="card-meta"><span><Clock3 /> {formatMinutes(totalMinutes(recipe))}</span>{recipe.servings && <span><Utensils /> {recipe.servings} annosta</span>}</div>
+        <div className="card-meta"><span><Clock3 /> {formatMinutes(totalMinutes(recipe))}</span>{recipe.servings && <span><Utensils /> {recipe.servings} annosta</span>}{recipe.rating !== null && <span className="card-rating"><Star fill="currentColor" /> {recipe.rating.toLocaleString("fi-FI")} / 5</span>}</div>
       </div>
     </article>
   );

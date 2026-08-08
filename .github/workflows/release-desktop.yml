@@ -38,6 +38,7 @@ jobs:
             Versio 2.1.2 korjaa perheen löytymisen ja reseptien automaattisen monilaitesynkronoinnin.
             Versio 2.1.3 korjaa asennetun Windows-sovelluksen OneDrive-verkkoyhteyden.
             Versio 2.1.4 näyttää kirjautuneen Microsoft-tilin tarkan sähköpostiosoitteen.
+            Versio 2.2.0 korjaa mobiilireseptien asettelun ja Word-tuonnin sekä lisää joukkokategoriat, paremman kokkaustilan ja reseptien tähtiarviot.
           releaseDraft: false
           prerelease: false
           updaterJsonPreferNsis: true
