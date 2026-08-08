@@ -35,7 +35,21 @@ function parseMinutes(text: string, label: RegExp): number | null {
   return hours * 60 + minutes || null;
 }
 
-const isMetadata = (line: string) => /^(annoksia|annosmäärä|valmisteluaika|kypsennysaika|kokonaisaika|lämpötila)\b/i.test(line);
+const servingWords: Record<string, number> = {
+  yhdelle: 1, kahdelle: 2, kolmelle: 3, neljälle: 4, viidelle: 5, kuudelle: 6,
+  seitsemälle: 7, kahdeksalle: 8, yhdeksälle: 9, kymmenelle: 10,
+  yhdelletoista: 11, kahdelletoista: 12,
+};
+
+function parseServings(text: string): number | null {
+  const labelled = text.match(/(?:annoksia|annosmäärä)\s*:?\s*(\d+)/i);
+  if (labelled) return Number(labelled[1]);
+  const people = text.match(/\b(\d+|[a-zåäö]+)\s+(?:hengelle|henkilölle)\b/iu);
+  if (!people) return null;
+  return /^\d+$/.test(people[1]) ? Number(people[1]) : servingWords[people[1].toLocaleLowerCase("fi-FI")] ?? null;
+}
+
+const isMetadata = (line: string) => /^(annoksia|annosmäärä|valmisteluaika|kypsennysaika|kokonaisaika|lämpötila)\b/i.test(line) || parseServings(line) !== null;
 const looksLikeSubheading = (block: DocumentBlock, major: Major | null): boolean => {
   if (!major || major === "notes" || headingType(block.text) || isMetadata(block.text)) return false;
   if (block.kind === "heading" || block.kind === "bold") return block.text.length <= 90;
@@ -78,13 +92,13 @@ export function parseRecipeBlocks(blocks: DocumentBlock[], rawText: string, file
   const nonEmptySections = sections.filter((section) => section.ingredients.length || section.instructionSteps.length || section.title);
   const safeSections = nonEmptySections.length ? nonEmptySections : base.sections;
   const flat = flattenSections(safeSections);
-  const servingsMatch = rawText.match(/(?:annoksia|annosmäärä)\s*:?\s*(\d+)/i);
+  const servings = parseServings(rawText);
   const prepMinutes = parseMinutes(rawText, /valmisteluaika\s*:?\s*(?:(?<hours>\d+)\s*(?:h|t))?\s*(?<minutes>\d+)?\s*min?/i);
   const cookMinutes = parseMinutes(rawText, /kypsennysaika\s*:?\s*(?:(?<hours>\d+)\s*(?:h|t))?\s*(?<minutes>\d+)?\s*min?/i);
   const total = parseMinutes(rawText, /kokonaisaika\s*:?\s*(?:(?<hours>\d+)\s*(?:h|t))?\s*(?<minutes>\d+)?\s*min?/i);
   const temperature = rawText.match(/lämpötila\s*:?\s*([^\n]+)/i)?.[1]?.trim() ?? "";
   return {
-    ...base, title, sections: safeSections, ...flat, servings: servingsMatch ? Number(servingsMatch[1]) : null,
+    ...base, title, sections: safeSections, ...flat, servings,
     prepMinutes, cookMinutes, totalMinutes: total ?? ((prepMinutes ?? 0) + (cookMinutes ?? 0) || null), temperature,
     notes: [...notes, ...(unknown.length ? ["Tunnistamaton sisältö:", ...unknown] : [])].join("\n"),
     originalText: rawText, source: fileName, sourceFile: fileName, selected: true,

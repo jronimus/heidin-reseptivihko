@@ -34,6 +34,13 @@ Valmistusohje
     expect(recipe.originalText).toBe(source);
   });
 
+  it("tunnistaa kuudelle hengelle annosmääräksi eikä epäselväksi sisällöksi", () => {
+    const recipe = parseRecipeText("Lohipasta\nKuudelle hengelle\nAinekset\npuoli patonkia\nValmistus\nTarjoile.", "lohipasta.docx");
+    expect(recipe.servings).toBe(6);
+    expect(recipe.notes).not.toContain("Kuudelle hengelle");
+    expect(recipe.ingredients[0]).toMatchObject({ quantityText: "puoli", unit: "", name: "patonkia" });
+  });
+
   it("yhdistää aines- ja valmistusosion samojen muotoiltujen alaotsikoiden alle", () => {
     const recipe = parseRecipeBlocks([
       { text: "Täytekakku", kind: "heading", level: 1 },

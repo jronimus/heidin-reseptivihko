@@ -61,6 +61,9 @@ export interface Recipe {
   images: RecipeImage[];
   source: string;
   notes: string;
+  /** Oma 0–5 arvio. Desimaalit sallitaan yhden kymmenesosan tarkkuudella. */
+  rating: number | null;
+  ratingComment: string;
   originalText: string;
   createdAt: string;
   updatedAt: string;

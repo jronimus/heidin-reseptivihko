@@ -43,7 +43,7 @@ export function recipeSearchText(recipe: Recipe, categoryNames: string[]): strin
 export function parseIngredientLine(line: string): Ingredient {
   const clean = line.replace(/^[•*\-–—]\s*/, "").trim();
   const units = "mg|kg|ml|cl|dl|rkl|tl|kpl|pkt|pss|prk|tlk|rasia|pullo|viipale|siivu|levy|nippu|g|l";
-  const quantityPattern = "(?:noin\\s+)?(?:\\d+\\s+\\d+\\/\\d+|\\d+[½¼¾⅓⅔]|\\d+\\/\\d+|\\d+(?:[.,]\\d+)?(?:\\s*[–-]\\s*\\d+(?:[.,]\\d+)?)?|[½¼¾⅓⅔]|ripaus|maun\\s+mukaan)";
+  const quantityPattern = "(?:noin\\s+)?(?:\\d+\\s+\\d+\\/\\d+|\\d+[½¼¾⅓⅔]|\\d+\\/\\d+|\\d+(?:[.,]\\d+)?(?:\\s*[–-]\\s*\\d+(?:[.,]\\d+)?)?|[½¼¾⅓⅔]|puoli|puolikas|ripaus|maun\\s+mukaan)";
   const match = clean.match(new RegExp(`^(${quantityPattern})?\\s*(${units})?\\s*(.*)$`, "i"));
   const quantityText = match?.[1]?.trim() ?? "";
   const fractionMap: Record<string, number> = { "½": .5, "¼": .25, "¾": .75, "⅓": 1 / 3, "⅔": 2 / 3 };
