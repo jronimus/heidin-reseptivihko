@@ -41,6 +41,12 @@ Valmistusohje
     expect(recipe.ingredients[0]).toMatchObject({ quantityText: "puoli", unit: "", name: "patonkia" });
   });
 
+  it("säilyttää kypsennysajan aikavälin kokonaisena", () => {
+    const recipe = parseRecipeText("Salaatti\nKypsennysaika: 1 h – 1 h 15 min\nAinekset\n1 ruukku salaattia\nValmistus\nSekoita.", "salaatti.docx");
+    expect(recipe.cookTimeText).toBe("1 h – 1 h 15 min");
+    expect(recipe.cookMinutes).toBe(75);
+  });
+
   it("yhdistää aines- ja valmistusosion samojen muotoiltujen alaotsikoiden alle", () => {
     const recipe = parseRecipeBlocks([
       { text: "Täytekakku", kind: "heading", level: 1 },

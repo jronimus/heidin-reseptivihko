@@ -53,6 +53,8 @@ export interface Recipe {
   servings: number | null;
   prepMinutes: number | null;
   cookMinutes: number | null;
+  /** Free-form cooking time shown to the user, including ranges such as 15–18 min. */
+  cookTimeText: string;
   totalMinutes: number | null;
   temperature: string;
   categoryIds: string[];

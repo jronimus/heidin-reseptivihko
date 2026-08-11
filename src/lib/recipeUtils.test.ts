@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseIngredientLine, scaledAmount, totalMinutes } from "./recipeUtils";
+import { findRecipeByTitle, formatCookTime, formatMinutes, normalizedRecipeTitle, parseDurationInput, parseIngredientLine, planRecipeImport, scaledAmount, totalMinutes } from "./recipeUtils";
+import { createEmptyRecipe } from "../data/defaultData";
 
 describe("annosmäärän muuttaminen", () => {
   it("skaalaa numeerisen ainesmäärän", () => {
@@ -42,5 +43,48 @@ describe("kokonaisaika", () => {
 
   it("käyttää erikseen annettua kokonaisaikaa", () => {
     expect(totalMinutes({ totalMinutes: 90, prepMinutes: 15, cookMinutes: 35 })).toBe(90);
+  });
+
+  it("tunnistaa pitkän yksikön", () => {
+    expect(parseIngredientLine("1 ruukku basilikaa")).toMatchObject({ quantityText: "1", unit: "ruukku", name: "basilikaa" });
+  });
+
+  it("säilyttää nollan oikeana kokonaisaikana", () => {
+    expect(totalMinutes({ totalMinutes: null, prepMinutes: null, cookMinutes: 0 })).toBe(0);
+  });
+});
+
+describe("kypsennysajan näyttö", () => {
+  it.each([["15 min", 15], ["15–18 min", 18], ["20–25 min", 25], ["1 h – 1 h 15 min", 75], ["0", 0]] as const)("tunnistaa ajan %s", (value, expected) => {
+    expect(parseDurationInput(value)).toBe(expected);
+  });
+
+  it("näyttää aikavälin muuttamatta sitä", () => {
+    expect(formatCookTime("15–18 min", 18)).toBe("15–18 min");
+  });
+
+  it("erottaa puuttuvan ajan nollasta", () => {
+    expect(formatMinutes(null)).toBe("Ei ilmoitettu");
+    expect(formatMinutes(0)).toBe("0 min");
+  });
+});
+
+describe("reseptin nimen vertailu", () => {
+  it("ohittaa kirjainkoon ja ylimääräiset välilyönnit", () => {
+    expect(normalizedRecipeTitle("  Grillilohi   ja Salaatti ")).toBe(normalizedRecipeTitle("grillilohi ja salaatti"));
+  });
+
+  it("löytää samalla nimellä jo tallennetun reseptin", () => {
+    const existing = { ...createEmptyRecipe(), title: "Varhaisperunasalaatti" };
+    expect(findRecipeByTitle([existing], " varhaisperunasalaatti ")?.id).toBe(existing.id);
+  });
+
+  it("siirtää saman reseptin toisen tuonnin vahvistusjonoon", () => {
+    const first = { ...createEmptyRecipe(), title: "Varhaisperunasalaatti" };
+    const second = { ...createEmptyRecipe(), title: "  VARHAISPERUNASALAATTI " };
+    const plan = planRecipeImport([first, second], []);
+    expect(plan.ready).toEqual([first]);
+    expect(plan.duplicates).toHaveLength(1);
+    expect(plan.duplicates[0].existing.id).toBe(first.id);
   });
 });

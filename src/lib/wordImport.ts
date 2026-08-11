@@ -1,6 +1,6 @@
 import { createEmptyRecipe, createId, flattenSections } from "../data/defaultData";
 import type { ImportedRecipe, RecipeImage, RecipeSection } from "../types";
-import { parseIngredientLine } from "./recipeUtils";
+import { parseDurationInput, parseIngredientLine } from "./recipeUtils";
 import { prepareEmbeddedImage } from "./images";
 
 const ingredientHeadings = ["ainekset", "aineet", "tarvikkeet", "raaka-aineet"];
@@ -94,12 +94,13 @@ export function parseRecipeBlocks(blocks: DocumentBlock[], rawText: string, file
   const flat = flattenSections(safeSections);
   const servings = parseServings(rawText);
   const prepMinutes = parseMinutes(rawText, /valmisteluaika\s*:?\s*(?:(?<hours>\d+)\s*(?:h|t))?\s*(?<minutes>\d+)?\s*min?/i);
-  const cookMinutes = parseMinutes(rawText, /kypsennysaika\s*:?\s*(?:(?<hours>\d+)\s*(?:h|t))?\s*(?<minutes>\d+)?\s*min?/i);
+  const cookTimeText = rawText.match(/kypsennysaika\s*:?\s*([^\r\n]+)/i)?.[1]?.trim() ?? "";
+  const cookMinutes = parseDurationInput(cookTimeText);
   const total = parseMinutes(rawText, /kokonaisaika\s*:?\s*(?:(?<hours>\d+)\s*(?:h|t))?\s*(?<minutes>\d+)?\s*min?/i);
   const temperature = rawText.match(/lämpötila\s*:?\s*([^\n]+)/i)?.[1]?.trim() ?? "";
   return {
     ...base, title, sections: safeSections, ...flat, servings,
-    prepMinutes, cookMinutes, totalMinutes: total ?? ((prepMinutes ?? 0) + (cookMinutes ?? 0) || null), temperature,
+    prepMinutes, cookMinutes, cookTimeText, totalMinutes: total ?? (prepMinutes === null && cookMinutes === null ? null : (prepMinutes ?? 0) + (cookMinutes ?? 0)), temperature,
     notes: [...notes, ...(unknown.length ? ["Tunnistamaton sisältö:", ...unknown] : [])].join("\n"),
     originalText: rawText, source: fileName, sourceFile: fileName, selected: true,
   };
