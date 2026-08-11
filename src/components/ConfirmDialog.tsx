@@ -5,12 +5,14 @@ interface Props {
   title: string;
   children: React.ReactNode;
   confirmLabel?: string;
+  alternativeLabel?: string;
   destructive?: boolean;
   onConfirm: () => void;
+  onAlternative?: () => void;
   onCancel: () => void;
 }
 
-export function ConfirmDialog({ open, title, children, confirmLabel = "Vahvista", destructive, onConfirm, onCancel }: Props) {
+export function ConfirmDialog({ open, title, children, confirmLabel = "Vahvista", alternativeLabel, destructive, onConfirm, onAlternative, onCancel }: Props) {
   if (!open) return null;
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onCancel()}>
@@ -21,6 +23,7 @@ export function ConfirmDialog({ open, title, children, confirmLabel = "Vahvista"
         <div className="modal-copy">{children}</div>
         <div className="modal-actions">
           <button className="button secondary" onClick={onCancel}>Peruuta</button>
+          {alternativeLabel && onAlternative && <button className="button secondary" onClick={onAlternative}>{alternativeLabel}</button>}
           <button className={`button ${destructive ? "danger" : "primary"}`} onClick={onConfirm}>{confirmLabel}</button>
         </div>
       </section>

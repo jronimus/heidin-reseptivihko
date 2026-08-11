@@ -37,7 +37,7 @@ export async function prepareImage(file: File, primary: boolean): Promise<Recipe
     resizeDataUrl(source, 1800, 1800, 0.82),
     resizeDataUrl(source, 420, 420, 0.7),
   ]);
-  return { id: createId(), name: file.name, dataUrl, thumbnailDataUrl, isPrimary: primary };
+  return { id: createId(), name: file.name || "Leikepöydän kuva", dataUrl, thumbnailDataUrl, isPrimary: primary };
 }
 
 export async function prepareEmbeddedImage(dataUrl: string, name: string, primary: boolean): Promise<RecipeImage> {

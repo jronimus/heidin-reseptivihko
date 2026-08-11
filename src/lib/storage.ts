@@ -149,7 +149,7 @@ function migrateRecipe(value: Partial<Recipe>): Recipe {
     ...(defaults ?? {}),
     id: value.id ?? createId(), title: value.title ?? "", description: value.description ?? "", sections,
     ingredients: flat.ingredients, steps: flat.steps, servings: value.servings ?? null, prepMinutes: value.prepMinutes ?? null,
-    cookMinutes: value.cookMinutes ?? null, totalMinutes: value.totalMinutes ?? null, temperature: value.temperature ?? "",
+    cookMinutes: value.cookMinutes ?? null, cookTimeText: value.cookTimeText ?? "", totalMinutes: value.totalMinutes ?? null, temperature: value.temperature ?? "",
     categoryIds: value.categoryIds ?? [], tags: value.tags ?? [], favorite: value.favorite ?? false, images: value.images ?? [],
     source: value.source ?? "", notes: value.notes ?? "", rating, ratingComment: value.ratingComment ?? "", originalText: value.originalText ?? "", createdAt: value.createdAt ?? now,
     updatedAt: value.updatedAt ?? now, deletedAt: value.deletedAt ?? null, lastViewedAt: value.lastViewedAt ?? null,
@@ -162,12 +162,14 @@ export function migrateDatabase(input: Database): Database {
   return {
     ...defaults,
     ...input,
-    schemaVersion: 3,
+    schemaVersion: 4,
     recipes: Array.isArray(input.recipes) ? input.recipes.map(migrateRecipe) : [],
     categories: Array.isArray(input.categories) && input.categories.length
       ? input.categories.map((category, index) => ({ ...category, sortOrder: category.sortOrder ?? index }))
       : defaults.categories,
-    units: Array.isArray(input.units) && input.units.length ? input.units : defaults.units,
+    units: Array.isArray(input.units) && input.units.length
+      ? [...input.units, ...defaults.units.filter((unit) => !input.units.some((existing) => existing.abbreviation.toLocaleLowerCase("fi-FI") === unit.abbreviation.toLocaleLowerCase("fi-FI"))).map((unit, index) => ({ ...unit, sortOrder: input.units.length + index }))]
+      : defaults.units,
     settings: { ...defaults.settings, ...(input.settings ?? {}), theme: normalizeThemePreference(input.settings?.theme) },
     draft: input.draft ? migrateRecipe(input.draft) : null,
     families: Array.isArray(input.families) ? input.families : [],
