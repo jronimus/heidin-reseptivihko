@@ -5,6 +5,7 @@ const clientId = import.meta.env.VITE_MICROSOFT_CLIENT_ID?.trim() ?? "";
 const scopes = ["openid", "profile", "offline_access", "User.Read", "Files.ReadWrite"];
 const returnScreenKey = "heidin-reseptivihko:microsoft-return-screen";
 const silentRetryKey = "heidin-reseptivihko:microsoft-silent-retry";
+const signedInHintKey = "heidin-reseptivihko:microsoft-signed-in";
 const runningInTauri = (): boolean => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 export const microsoftAuthChangedEvent = "heidin-reseptivihko:microsoft-auth-changed";
 
@@ -43,6 +44,25 @@ export function takeReturnScreenUrl(): string | null {
 
 function rememberReturnScreen(): void {
   window.sessionStorage.setItem(returnScreenKey, `${window.location.pathname}${window.location.search}`);
+}
+
+/**
+ * MSAL's own cache is not a reliable record of "this person has signed in here". It only keeps the
+ * session readable across browser restarts when Microsoft returns signin_state=kmsi, and that claim
+ * is recomputed on every token write — a background renewal that omits it silently re-encrypts the
+ * cache behind a cookie that dies with the browser. This marker survives that, so the app still
+ * knows whose session to bring back.
+ */
+function rememberSignedIn(username: string): void {
+  try { window.localStorage.setItem(signedInHintKey, username); } catch { /* Storage may be unavailable. */ }
+}
+
+function forgetSignedIn(): void {
+  try { window.localStorage.removeItem(signedInHintKey); } catch { /* Storage may be unavailable. */ }
+}
+
+function storedUsername(): string | null {
+  try { return window.localStorage.getItem(signedInHintKey); } catch { return null; }
 }
 
 function browserAccount(account: AccountInfo | null): AuthAccount | null {
@@ -93,6 +113,7 @@ class MicrosoftAuthService {
   snapshot(): AuthState { return this.state; }
 
   private setState(next: AuthState): AuthState {
+    if (!runningInTauri() && next.account) rememberSignedIn(next.account.username);
     this.state = next;
     notifyAuthChanged(next);
     return next;
@@ -130,6 +151,7 @@ class MicrosoftAuthService {
       // user as signed in and ask only for the one visible step that is actually needed.
       if (!isInteractionRequired(error)) throw error;
       declined = true;
+      forgetSignedIn();
       window.history.replaceState({}, "", `${window.location.pathname}${window.location.search}`);
     }
     const account = redirect?.account ?? this.browserClient.getActiveAccount() ?? this.browserClient.getAllAccounts()[0] ?? null;
@@ -163,20 +185,27 @@ class MicrosoftAuthService {
   }
 
   /**
-   * Renews the session without user interaction when Microsoft's own session is still alive.
-   * Returns false when a visible sign-in is unavoidable.
+   * Brings the previous session back when the app opens, without the user doing anything.
+   * Covers both an expired token and an MSAL cache that has become unreadable, which is the
+   * ordinary outcome once the browser drops the cookie MSAL encrypts that cache with.
    */
-  async restoreSession(): Promise<boolean> {
-    if (!clientId || runningInTauri()) return !!(await this.initialize()).account;
+  async resume(): Promise<void> {
+    if (!clientId) return;
     const state = await this.initialize();
-    if (!state.account) return false;
-    try {
-      await this.accessToken();
-      return true;
-    } catch (error) {
-      if (!isInteractionRequired(error)) throw error;
-      return false;
+    if (runningInTauri()) return; // The desktop app keeps its own refresh token on disk.
+    if (state.account) {
+      try {
+        await this.accessToken();
+        return;
+      } catch (error) {
+        if (!isInteractionRequired(error)) throw error;
+      }
+    } else if (!storedUsername()) {
+      return; // Nobody has ever signed in on this device.
     }
+    // Microsoft's own session outlives MSAL's cache, so a promptless round trip usually returns
+    // the user signed in without showing them anything at all.
+    await this.attemptSilentRedirect();
   }
 
   /**
@@ -187,11 +216,17 @@ class MicrosoftAuthService {
   async attemptSilentRedirect(): Promise<boolean> {
     if (!this.browserClient || runningInTauri()) return false;
     if (window.sessionStorage.getItem(silentRetryKey)) return false;
-    const account = this.browserClient.getActiveAccount() ?? this.browserClient.getAllAccounts()[0];
-    if (!account) return false;
+    const account = this.browserClient.getActiveAccount() ?? this.browserClient.getAllAccounts()[0] ?? null;
+    const loginHint = account?.username ?? storedUsername();
+    if (!loginHint) return false;
     window.sessionStorage.setItem(silentRetryKey, "1");
     rememberReturnScreen();
-    await this.browserClient.acquireTokenRedirect({ scopes, account, loginHint: account.username, prompt: "none" });
+    await this.browserClient.acquireTokenRedirect({
+      scopes,
+      prompt: "none",
+      loginHint,
+      ...(account ? { account } : {}),
+    });
     return true;
   }
 
@@ -232,6 +267,7 @@ class MicrosoftAuthService {
     }
     if (!this.browserClient) return;
     window.sessionStorage.removeItem(silentRetryKey);
+    forgetSignedIn();
     rememberReturnScreen();
     await this.browserClient.logoutRedirect({
       account: this.browserClient.getActiveAccount() ?? undefined,

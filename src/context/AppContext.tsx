@@ -169,16 +169,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // than something the user repeats on every visit.
   useEffect(() => {
     let active = true;
-    microsoftAuth.initialize()
-      .then(async (state) => {
-        if (!active) return;
-        setAuth(state);
-        if (!state.account) return;
-        const restored = await microsoftAuth.restoreSession();
-        if (!active) return;
-        setAuth(microsoftAuth.snapshot());
-        if (!restored) await microsoftAuth.attemptSilentRedirect();
-      })
+    microsoftAuth.resume()
+      .then(() => { if (active) setAuth(microsoftAuth.snapshot()); })
       .catch((error) => console.warn("Microsoft-istunnon palautus epäonnistui", microsoftAuthErrorMessage(error)));
     const onAuthChanged = (event: Event) => setAuth((event as CustomEvent<AuthState>).detail ?? microsoftAuth.snapshot());
     window.addEventListener(microsoftAuthChangedEvent, onAuthChanged);
