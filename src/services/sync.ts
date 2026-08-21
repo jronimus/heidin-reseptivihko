@@ -1,7 +1,7 @@
 import type { ConflictRecord, Database, Family, Recipe } from "../types";
 import { createId } from "../data/defaultData";
 import { GraphError } from "./graphClient";
-import { mapWithConcurrency, oneDriveService, type DriveItem, type OneDriveService } from "./oneDrive";
+import { mapWithConcurrency, oneDriveService, recipeIdOf, type DriveItem, type OneDriveService } from "./oneDrive";
 
 export class SyncService {
   constructor(private drive: OneDriveService = oneDriveService) {}
@@ -78,26 +78,24 @@ export class SyncService {
   async pull(database: Database, family: Family, changes: DriveItem[]): Promise<Database> {
     const byId = new Map(database.recipes.map((recipe) => [recipe.id, recipe]));
     let recipes = [...database.recipes]; const conflicts = [...database.conflicts];
-    const idOf = (item: DriveItem) => item.name.replace(/\.json$/, "");
-
     for (const item of changes.filter((change) => change.deleted)) {
-      const recipeId = idOf(item);
-      if (byId.has(recipeId)) recipes = recipes.map((recipe) => recipe.id === recipeId ? { ...recipe, deletedAt: recipe.deletedAt ?? new Date().toISOString(), sync: { ...recipe.sync, status: "synced" } } : recipe);
+      const recipeId = recipeIdOf(item);
+      if (recipeId && byId.has(recipeId)) recipes = recipes.map((recipe) => recipe.id === recipeId ? { ...recipe, deletedAt: recipe.deletedAt ?? new Date().toISOString(), sync: { ...recipe.sync, status: "synced" } } : recipe);
     }
 
     // Only files whose eTag moved are worth a download, and those are fetched together.
     const stale = changes.filter((item) => {
-      if (item.deleted) return false;
-      const local = byId.get(idOf(item));
+      const recipeId = recipeIdOf(item);
+      if (item.deleted || !recipeId) return false;
+      const local = byId.get(recipeId);
       return !(local?.sync.status === "synced" && local.sync.eTag && local.sync.eTag === item.eTag);
     });
     const downloaded = await mapWithConcurrency(stale, 5, async (item) => ({
-      item,
-      remote: await this.drive.getRecipeByItem(family, item, byId.get(idOf(item))?.images ?? []),
+      recipeId: recipeIdOf(item)!,
+      remote: await this.drive.getRecipeByItem(family, item, byId.get(recipeIdOf(item)!)?.images ?? []),
     }));
 
-    for (const { item, remote } of downloaded) {
-      const recipeId = idOf(item);
+    for (const { recipeId, remote } of downloaded) {
       const local = byId.get(recipeId);
       if (local?.sync.status === "pending" || local?.sync.status === "conflict") {
         const conflict = this.detectConflict(local, remote, family.id);
@@ -112,12 +110,13 @@ export class SyncService {
   async pullTrash(database: Database, family: Family, changes: DriveItem[]): Promise<Database> {
     const byId = new Map(database.recipes.map((recipe) => [recipe.id, recipe]));
     const pending = changes.filter((item) => {
-      if (item.deleted) return false;
-      const local = byId.get(item.name.replace(/\.json$/, ""));
+      const recipeId = recipeIdOf(item);
+      if (item.deleted || !recipeId) return false;
+      const local = byId.get(recipeId);
       if (local && (local.sync.status === "pending" || local.sync.status === "conflict")) return false;
       return !(local?.deletedAt && local.sync.eTag && local.sync.eTag === item.eTag);
     });
-    const downloaded = await mapWithConcurrency(pending, 5, (item) => this.drive.getRecipeByItem(family, item, byId.get(item.name.replace(/\.json$/, ""))?.images ?? []));
+    const downloaded = await mapWithConcurrency(pending, 5, (item) => this.drive.getRecipeByItem(family, item, byId.get(recipeIdOf(item)!)?.images ?? []));
     let recipes = [...database.recipes];
     for (const remote of downloaded) {
       const deleted = { ...remote, deletedAt: remote.deletedAt ?? new Date().toISOString(), sync: { ...remote.sync, status: "synced" as const } };

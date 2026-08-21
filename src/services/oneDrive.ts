@@ -2,7 +2,7 @@ import type { Family, FamilyRole, Recipe, RecipeImage } from "../types";
 import { createId } from "../data/defaultData";
 import { GraphError, graphClient, type GraphClient } from "./graphClient";
 
-export interface DriveItem { id: string; name: string; eTag?: string; folder?: unknown; parentReference?: { driveId?: string; path?: string }; remoteItem?: { id: string; name?: string; folder?: unknown; parentReference?: { driveId?: string; path?: string } }; deleted?: unknown; }
+export interface DriveItem { id: string; name?: string; eTag?: string; folder?: unknown; parentReference?: { driveId?: string; path?: string }; remoteItem?: { id: string; name?: string; folder?: unknown; parentReference?: { driveId?: string; path?: string } }; deleted?: unknown; }
 interface DeltaPage { value: DriveItem[]; "@odata.nextLink"?: string; "@odata.deltaLink"?: string; }
 export interface FamilyChanges { recipes: DriveItem[]; trash: DriveItem[]; deltaLink: string; fullResync: boolean; }
 const encodePath = (value: string) => value.split("/").map(encodeURIComponent).join("/");
@@ -24,6 +24,13 @@ export async function mapWithConcurrency<T, R>(items: T[], limit: number, run: (
 }
 
 const parentFolder = (item: DriveItem): string => (item.parentReference?.path ?? "").split("/").pop() ?? "";
+
+/**
+ * The recipe id a drive item stands for, or null when the item is not a recipe file. Delta can
+ * return entries without a name — notably some deletions — so the name is never assumed.
+ */
+export const recipeIdOf = (item: DriveItem): string | null =>
+  item.name?.endsWith(".json") ? item.name.replace(/\.json$/, "") : null;
 
 export class OneDriveService {
   constructor(private graph: GraphClient = graphClient) {}
@@ -122,7 +129,7 @@ export class OneDriveService {
       const driveId = candidate.owned ? candidate.item.parentReference?.driveId : candidate.item.remoteItem?.parentReference?.driveId;
       const rootItemId = candidate.owned ? candidate.item.id : candidate.item.remoteItem?.id;
       if (!driveId || !rootItemId) return null;
-      const placeholder: Family = { id: rootItemId, name: candidate.item.name, ownerAccountId: "", driveId, rootItemId, role: candidate.owned ? "owner" : "editor", members: [], deltaLink: null, lastSyncedAt: null };
+      const placeholder: Family = { id: rootItemId, name: candidate.item.name ?? "Perheen reseptivihko", ownerAccountId: "", driveId, rootItemId, role: candidate.owned ? "owner" : "editor", members: [], deltaLink: null, lastSyncedAt: null };
       try {
         const stored = await this.getJsonContent<Family>(placeholder, "settings/family.json");
         const memberRole = stored.members.find((member) => member.email.toLocaleLowerCase() === username.toLocaleLowerCase())?.role;
@@ -144,8 +151,8 @@ export class OneDriveService {
     }
     return items;
   }
-  async recipeItems(family: Family): Promise<DriveItem[]> { return (await this.children(family, "recipes")).filter((item) => item.name.endsWith(".json")); }
-  async trashItems(family: Family): Promise<DriveItem[]> { return (await this.children(family, "trash")).filter((item) => item.name.endsWith(".json")); }
+  async recipeItems(family: Family): Promise<DriveItem[]> { return (await this.children(family, "recipes")).filter((item) => recipeIdOf(item)); }
+  async trashItems(family: Family): Promise<DriveItem[]> { return (await this.children(family, "trash")).filter((item) => recipeIdOf(item)); }
   async delta(family: Family): Promise<{ changes: DriveItem[]; deltaLink: string }> {
     let next = family.deltaLink ?? `/drives/${family.driveId}/items/${family.rootItemId}/delta?${deltaSelect}`; const changes: DriveItem[] = []; let deltaLink = family.deltaLink ?? "";
     do { const page = await this.graph.request<DeltaPage>(next); changes.push(...page.value); next = page["@odata.nextLink"] ?? ""; deltaLink = page["@odata.deltaLink"] ?? deltaLink; } while (next);
@@ -160,7 +167,7 @@ export class OneDriveService {
     try {
       const { changes, deltaLink } = await this.delta(family);
       if (!deltaLink) throw new GraphError("OneDrive ei palauttanut muutoslinkkiä.", 0, null);
-      const relevant = changes.filter((item) => !item.folder && item.name.endsWith(".json"));
+      const relevant = changes.filter((item) => !item.folder && recipeIdOf(item));
       return {
         recipes: relevant.filter((item) => parentFolder(item) === "recipes"),
         trash: relevant.filter((item) => parentFolder(item) === "trash"),

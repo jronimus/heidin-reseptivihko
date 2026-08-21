@@ -54,6 +54,20 @@ describe("OneDrive-perhepalvelu", () => {
     expect(changes.fullResync).toBe(true);
   });
 
+  it("sietää delta-tietueita, joilta puuttuu nimi", async () => {
+    const graph = { request: async () => ({
+      value: [
+        { id: "1", eTag: "a", deleted: {}, parentReference: { path: "/drive/root:/x/recipes" } },
+        { id: "2", name: "r2.json", eTag: "b", parentReference: { path: "/drive/root:/x/recipes" } },
+        { id: "3", parentReference: { path: "/drive/root:/x/trash" } },
+      ],
+      "@odata.deltaLink": "https://delta",
+    }) } as unknown as GraphClient;
+    const changes = await new OneDriveService(graph).familyChanges(family);
+    expect(changes.recipes.map((item) => item.id)).toEqual(["2"]);
+    expect(changes.trash).toEqual([]);
+  });
+
   it("aloittaa täyden haun uudelleen, kun delta-linkki on vanhentunut", async () => {
     const paths: string[] = [];
     const graph = { request: async (path: string) => {

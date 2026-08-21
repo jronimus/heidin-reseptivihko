@@ -63,6 +63,14 @@ describe("synkronoinnin ristiriidat", () => {
     expect(secondDevice.database.families[0].deltaLink).toBe("https://delta");
   });
 
+  it("ohittaa nimettömät muutokset kaatumatta", async () => {
+    const local = { ...createEmptyRecipe(), id: "r1", sync: { ...createEmptyRecipe().sync, eTag: "etag-1", status: "synced" as const } };
+    const drive = { getRecipeByItem: async () => { throw new Error("ei pitäisi ladata"); } } as unknown as OneDriveService;
+    const database = { ...createDefaultDatabase(), recipes: [local] };
+    const result = await new SyncService(drive).pull(database, family, [{ id: "x", deleted: {} }, { id: "y" }]);
+    expect(result.recipes[0].deletedAt).toBeNull();
+  });
+
   it("ei lataa reseptiä uudelleen, kun eTag ei ole muuttunut", async () => {
     const local = { ...createEmptyRecipe(), id: "r1", sync: { ...createEmptyRecipe().sync, eTag: "etag-1", status: "synced" as const } };
     let downloads = 0;
