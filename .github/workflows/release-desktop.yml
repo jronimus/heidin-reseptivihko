@@ -43,6 +43,7 @@ jobs:
             Versio 2.4.0 pitää Microsoft-kirjautumisen voimassa käyntikertojen välillä ja synkronoi reseptit automaattisesti taustalla. Tilin tila löytyy nyt yläpalkista.
             Versio 2.4.1 korjaa synkronointivirheen, joka esiintyi kun OneDrive palautti muutostietueen ilman tiedostonimeä.
             Versio 2.4.2 lopettaa synkronointitilan jatkuvan vilkkumisen ja pitää kirjautumisen näkyvissä, vaikka istunnon hiljainen uusinta ei onnistuisi.
+            Versio 2.4.3 varmistaa, että Microsoft kysyy kirjautuessa "Pysytäänkö kirjautuneena?". Vastaa siihen Kyllä, niin kirjautuminen säilyy selaimen sulkemisen yli.
           releaseDraft: false
           prerelease: false
           updaterJsonPreferNsis: true

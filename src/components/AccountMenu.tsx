@@ -71,7 +71,7 @@ export function AccountMenu() {
             </span>
           </div>
           {auth.needsInteraction
-            ? <p className="account-note warn">Microsoft-istunto on vanhentunut. Kirjaudu uudelleen, niin reseptit synkronoituvat taas itsestään.</p>
+            ? <p className="account-note warn">Microsoft-istunto on vanhentunut. Kirjaudu uudelleen ja vastaa <strong>Kyllä</strong> Microsoftin kysymykseen &rdquo;Pysytäänkö kirjautuneena?&rdquo; — muuten kirjautuminen katoaa aina selaimen sulkiessa.</p>
             : <p className="account-note">Reseptit synkronoituvat automaattisesti. Viimeksi tarkistettu: {formatDate(lastSyncedAt).toLocaleLowerCase("fi-FI")}.</p>}
           {syncError && !auth.needsInteraction && <p className="account-note warn">{syncError}</p>}
           {auth.needsInteraction

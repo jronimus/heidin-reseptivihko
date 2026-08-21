@@ -148,10 +148,18 @@ class MicrosoftAuthService {
     if (!this.browserClient) throw new Error("Microsoft-kirjautumista ei ole vielä määritetty tälle sivulle.");
     rememberReturnScreen();
     const known = this.browserClient.getActiveAccount() ?? this.browserClient.getAllAccounts()[0] ?? null;
-    // Only ask which account to use when we have no idea; a known user should just come straight back in.
-    await this.browserClient.loginRedirect(known
-      ? { scopes, account: known, loginHint: known.username }
-      : { scopes, prompt: "select_account" });
+    /**
+     * "select_account" is kept even for a known user, because Microsoft only asks "Pysytäänkö
+     * kirjautuneena?" as part of a full sign-in. Answering yes sets the signin_state=kmsi claim,
+     * and MSAL stores the session so it survives a browser restart; without that claim it encrypts
+     * the cache behind a cookie that dies when the browser closes. Skipping the prompt here would
+     * make a lasting session impossible to establish. The login hint saves retyping the address.
+     */
+    await this.browserClient.loginRedirect({
+      scopes,
+      prompt: "select_account",
+      ...(known ? { loginHint: known.username } : {}),
+    });
   }
 
   /**
