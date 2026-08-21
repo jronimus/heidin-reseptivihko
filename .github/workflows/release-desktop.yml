@@ -40,6 +40,7 @@ jobs:
             Versio 2.1.4 näyttää kirjautuneen Microsoft-tilin tarkan sähköpostiosoitteen.
             Versio 2.2.0 korjaa mobiilireseptien asettelun ja Word-tuonnin sekä lisää joukkokategoriat, paremman kokkaustilan ja reseptien tähtiarviot.
             Versio 2.3.0 parantaa aikojen ja yksiköiden käsittelyä, kuvien lisäämistä ja tulostusta sekä estää tahattomat kaksoiskappaleet.
+            Versio 2.4.0 pitää Microsoft-kirjautumisen voimassa käyntikertojen välillä ja synkronoi reseptit automaattisesti taustalla. Tilin tila löytyy nyt yläpalkista.
           releaseDraft: false
           prerelease: false
           updaterJsonPreferNsis: true
