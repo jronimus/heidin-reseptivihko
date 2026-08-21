@@ -27,6 +27,20 @@ describe("synkronoinnin ristiriidat", () => {
     expect(result.syncQueue[0].attempts).toBe(1); expect(result.syncQueue[0].lastError).toBe("offline");
   });
 
+  it("merkitsee roskakoriin siirretyn reseptin synkronoiduksi", async () => {
+    const recipe = { ...createEmptyRecipe(), id: "r1", deletedAt: "2026-01-02", sync: { ...createEmptyRecipe().sync, status: "pending" as const } };
+    const database = {
+      ...createDefaultDatabase(),
+      recipes: [recipe],
+      syncQueue: [{ id: "q1", familyId: family.id, entityType: "trash" as const, entityId: recipe.id, action: "upsert" as const, queuedAt: "2026-01-02", attempts: 0, lastError: null }],
+    };
+    const drive = { putJson: async () => ({ id: "i", name: "r1.json" }), deletePath: async () => undefined } as unknown as OneDriveService;
+    const result = await new SyncService(drive).flush(database, family);
+    expect(result.syncQueue).toHaveLength(0);
+    // Anything left non-synced keeps the automatic push loop awake forever.
+    expect(result.recipes[0].sync.status).toBe("synced");
+  });
+
   it("jonottaa ennen perhettä luodut paikalliset reseptit vain kerran", () => {
     const recipe = { ...createEmptyRecipe(), id: "local-1" };
     const database = { ...createDefaultDatabase(), recipes: [recipe], families: [family], activeFamilyId: family.id, settings: { ...createDefaultDatabase().settings, syncEnabled: true } };

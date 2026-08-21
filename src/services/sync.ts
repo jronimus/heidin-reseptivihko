@@ -50,7 +50,15 @@ export class SyncService {
           const recipe = recipes.find((item) => item.id === operation.entityId); if (!recipe) continue;
           const item = await this.drive.putRecipe(family, recipe); recipes = recipes.map((value) => value.id === recipe.id ? { ...value, sync: { ...value.sync, eTag: item.eTag ?? null, status: "synced", lastSyncedAt: new Date().toISOString() } } : value);
         } else if (operation.entityType === "recipe" && operation.action === "delete") await this.drive.deletePath(family, `recipes/${operation.entityId}.json`);
-        else if (operation.entityType === "trash" && operation.action === "upsert") { const recipe = recipes.find((item) => item.id === operation.entityId); if (recipe) { await this.drive.putJson(family, `trash/${recipe.id}.json`, recipe); await this.drive.deletePath(family, `recipes/${recipe.id}.json`, recipe.sync.eTag); } }
+        else if (operation.entityType === "trash" && operation.action === "upsert") {
+          const recipe = recipes.find((item) => item.id === operation.entityId);
+          if (recipe) {
+            await this.drive.putJson(family, `trash/${recipe.id}.json`, recipe);
+            await this.drive.deletePath(family, `recipes/${recipe.id}.json`, recipe.sync.eTag);
+            // Without this the deleted recipe stays "pending" forever and keeps asking to be pushed.
+            recipes = recipes.map((value) => value.id === recipe.id ? { ...value, sync: { ...value.sync, status: "synced", lastSyncedAt: new Date().toISOString() } } : value);
+          }
+        }
         else if (operation.entityType === "trash" && operation.action === "delete") await this.drive.deletePath(family, `trash/${operation.entityId}.json`);
       } catch (error) {
         if (error instanceof GraphError && error.status === 412) { recipes = recipes.map((recipe) => recipe.id === operation.entityId ? { ...recipe, sync: { ...recipe.sync, status: "conflict" } } : recipe); }

@@ -120,11 +120,22 @@ class MicrosoftAuthService {
   private async initializeBrowser(): Promise<AuthState> {
     if (!this.browserClient) return this.state;
     await this.browserClient.initialize();
-    const redirect = await this.browserClient.handleRedirectPromise();
+    let redirect = null;
+    let declined = false;
+    try {
+      redirect = await this.browserClient.handleRedirectPromise();
+    } catch (error) {
+      // A prompt=none attempt Microsoft turned down must never read as a sign-out: the cached
+      // account is still valid for everything except fetching a new token, so keep showing the
+      // user as signed in and ask only for the one visible step that is actually needed.
+      if (!isInteractionRequired(error)) throw error;
+      declined = true;
+      window.history.replaceState({}, "", `${window.location.pathname}${window.location.search}`);
+    }
     const account = redirect?.account ?? this.browserClient.getActiveAccount() ?? this.browserClient.getAllAccounts()[0] ?? null;
     if (account) this.browserClient.setActiveAccount(account);
     if (redirect?.accessToken) window.sessionStorage.removeItem(silentRetryKey);
-    return this.setState({ configured: true, account: browserAccount(account), needsInteraction: false });
+    return this.setState({ configured: true, account: browserAccount(account), needsInteraction: declined && !!account });
   }
 
   async signIn(): Promise<AuthState | void> {

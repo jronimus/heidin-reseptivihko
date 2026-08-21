@@ -207,12 +207,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [loading, syncNow]);
 
+  // Counted rather than watched by array identity: every sync replaces the recipe array, so
+  // depending on the array itself would schedule a fresh push after each round and never settle.
+  const pendingPushCount = database.syncQueue.length
+    + database.recipes.filter((recipe) => !recipe.deletedAt && (recipe.sync.status === "local" || recipe.sync.status === "pending")).length;
+
   useEffect(() => {
-    const unsyncedRecipes = database.recipes.filter((recipe) => recipe.sync.status === "local" || recipe.sync.status === "pending").length;
-    if (!loaded.current || (!database.syncQueue.length && !unsyncedRecipes) || !navigator.onLine) return;
+    if (!loaded.current || !pendingPushCount || !navigator.onLine) return;
     const timer = window.setTimeout(() => { void syncNow().catch((error) => console.warn("Muutosten synkronointi epäonnistui", error)); }, 900);
     return () => window.clearTimeout(timer);
-  }, [database.recipes, database.syncQueue.length, syncNow]);
+  }, [pendingPushCount, syncNow]);
 
   const lastSyncedAt = database.families.find((family) => family.id === database.activeFamilyId)?.lastSyncedAt ?? null;
 

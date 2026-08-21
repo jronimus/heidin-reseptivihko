@@ -42,6 +42,7 @@ jobs:
             Versio 2.3.0 parantaa aikojen ja yksiköiden käsittelyä, kuvien lisäämistä ja tulostusta sekä estää tahattomat kaksoiskappaleet.
             Versio 2.4.0 pitää Microsoft-kirjautumisen voimassa käyntikertojen välillä ja synkronoi reseptit automaattisesti taustalla. Tilin tila löytyy nyt yläpalkista.
             Versio 2.4.1 korjaa synkronointivirheen, joka esiintyi kun OneDrive palautti muutostietueen ilman tiedostonimeä.
+            Versio 2.4.2 lopettaa synkronointitilan jatkuvan vilkkumisen ja pitää kirjautumisen näkyvissä, vaikka istunnon hiljainen uusinta ei onnistuisi.
           releaseDraft: false
           prerelease: false
           updaterJsonPreferNsis: true
