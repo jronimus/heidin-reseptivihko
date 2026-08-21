@@ -45,8 +45,7 @@ describe("synkronoinnin ristiriidat", () => {
         remote.set(recipe.id, structuredClone(recipe));
         return { id: recipe.id, name: `${recipe.id}.json`, eTag: `etag-${recipe.id}` };
       },
-      recipeItems: async () => [...remote.keys()].map((id) => ({ id, name: `${id}.json`, eTag: `etag-${id}` })),
-      trashItems: async () => [],
+      familyChanges: async () => ({ recipes: [...remote.keys()].map((id) => ({ id, name: `${id}.json`, eTag: `etag-${id}` })), trash: [], deltaLink: "https://delta", fullResync: true }),
       getRecipeByItem: async (_family: Family, item: { id: string; eTag?: string }) => {
         const recipe = structuredClone(remote.get(item.id)!);
         return { ...recipe, sync: { ...recipe.sync, eTag: item.eTag ?? null, status: "synced" as const } };
@@ -61,6 +60,16 @@ describe("synkronoinnin ristiriidat", () => {
     const secondDevice = await service.synchronize({ ...createDefaultDatabase(), families: [family], activeFamilyId: family.id }, family);
     expect(secondDevice.database.recipes.map((recipe) => recipe.id).sort()).toEqual(["r1", "r2", "r3"]);
     expect(secondDevice.changeCount).toBe(3);
+    expect(secondDevice.database.families[0].deltaLink).toBe("https://delta");
+  });
+
+  it("ei lataa reseptiä uudelleen, kun eTag ei ole muuttunut", async () => {
+    const local = { ...createEmptyRecipe(), id: "r1", sync: { ...createEmptyRecipe().sync, eTag: "etag-1", status: "synced" as const } };
+    let downloads = 0;
+    const drive = { getRecipeByItem: async () => { downloads += 1; return local; } } as unknown as OneDriveService;
+    const database = { ...createDefaultDatabase(), recipes: [local] };
+    await new SyncService(drive).pull(database, family, [{ id: "r1", name: "r1.json", eTag: "etag-1" }]);
+    expect(downloads).toBe(0);
   });
 
   it("säilyttää synkronoinnin aikana tehdyn paikallisen muutoksen", () => {

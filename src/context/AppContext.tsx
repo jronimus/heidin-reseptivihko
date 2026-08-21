@@ -3,7 +3,7 @@ import type { Category, Database, MeasurementUnit, Recipe, Screen, ToastMessage 
 import { loadDatabase, saveDatabase } from "../lib/storage";
 import { createDefaultDatabase, createId, normalizeRecipeSections } from "../data/defaultData";
 import { moveItem } from "../lib/recipeUtils";
-import { microsoftAuth, microsoftAuthChangedEvent, shouldReturnToMicrosoftSettings } from "../services/auth";
+import { AuthInteractionRequiredError, microsoftAuth, microsoftAuthChangedEvent, microsoftAuthErrorMessage, takeReturnScreenUrl, type AuthState } from "../services/auth";
 import { screenFromUrl, screenToUrl } from "../lib/navigation";
 import { watchTheme } from "../lib/theme";
 import { oneDriveService } from "../services/oneDrive";
@@ -15,6 +15,10 @@ interface AppContextValue {
   storageError: string | null;
   syncing: boolean;
   syncError: string | null;
+  auth: AuthState;
+  lastSyncedAt: string | null;
+  signIn: () => Promise<void>;
+  signOut: () => Promise<void>;
   screen: Screen;
   toasts: ToastMessage[];
   navigate: (screen: Screen) => void;
@@ -26,7 +30,7 @@ interface AppContextValue {
   markViewed: (id: string) => void;
   setDraft: (recipe: Recipe | null) => void;
   setDatabase: (database: Database) => void;
-  syncNow: () => Promise<number>;
+  syncNow: (options?: { discover?: boolean }) => Promise<number>;
   updateSettings: (settings: Partial<Database["settings"]>) => void;
   addCategory: (name: string) => Category;
   updateCategory: (category: Category) => void;
@@ -48,12 +52,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [storageError, setStorageError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
-  const [screen, setScreen] = useState<Screen>(() => shouldReturnToMicrosoftSettings() ? { name: "settings" } : screenFromUrl(window.location.href));
+  const [auth, setAuth] = useState<AuthState>(() => microsoftAuth.snapshot());
+  const [screen, setScreen] = useState<Screen>(() => {
+    const returnUrl = takeReturnScreenUrl();
+    return screenFromUrl(returnUrl ? new URL(returnUrl, window.location.origin) : window.location.href);
+  });
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const loaded = useRef(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const databaseRef = useRef(database);
   const syncPromise = useRef<Promise<number> | null>(null);
+  const lastDiscoveryAt = useRef(0);
 
   useEffect(() => { databaseRef.current = database; }, [database]);
 
@@ -96,24 +105,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => { if (saveTimer.current) clearTimeout(saveTimer.current); };
   }, [database]);
 
-  const syncNow = useCallback(async (): Promise<number> => {
+  const syncNow = useCallback(async (options: { discover?: boolean } = {}): Promise<number> => {
     if (syncPromise.current) return syncPromise.current;
     const task = (async () => {
       if (!navigator.onLine) throw new Error("Ei verkkoyhteyttä. Muutokset synkronoidaan yhteyden palauduttua.");
-      const auth = await microsoftAuth.initialize();
-      if (!auth.account) { setSyncError(null); return 0; }
-      const discovered = await oneDriveService.discoverFamilies(auth.account.username);
+      const state = await microsoftAuth.initialize();
+      setAuth(state);
+      if (!state.account) { setSyncError(null); return 0; }
       const base = databaseRef.current;
       let current = base;
-      const known = new Map(current.families.map((family) => [family.id, family]));
-      const mergedDiscovered = discovered.map((family) => {
-        const local = known.get(family.id);
-        return { ...family, deltaLink: local?.deltaLink ?? null, lastSyncedAt: local?.lastSyncedAt ?? null };
-      });
-      const discoveredIds = new Set(mergedDiscovered.map((family) => family.id));
-      const families = [...mergedDiscovered, ...current.families.filter((family) => !discoveredIds.has(family.id))];
+      // Enumerating OneDrive folders is the slowest part of a sync and the family list almost never
+      // changes, so ordinary rounds reuse the stored list and only re-discover occasionally.
+      const discoveryIsStale = Date.now() - lastDiscoveryAt.current > 6 * 60 * 60 * 1000;
+      if (options.discover || !current.families.length || discoveryIsStale) {
+        const discovered = await oneDriveService.discoverFamilies(state.account.username);
+        lastDiscoveryAt.current = Date.now();
+        const known = new Map(current.families.map((family) => [family.id, family]));
+        const mergedDiscovered = discovered.map((family) => {
+          const local = known.get(family.id);
+          return { ...family, deltaLink: local?.deltaLink ?? null, lastSyncedAt: local?.lastSyncedAt ?? null };
+        });
+        const discoveredIds = new Set(mergedDiscovered.map((family) => family.id));
+        current = { ...current, families: [...mergedDiscovered, ...current.families.filter((family) => !discoveredIds.has(family.id))] };
+      }
+      const families = current.families;
       const activeFamilyId = families.some((family) => family.id === current.activeFamilyId) ? current.activeFamilyId : families[0]?.id ?? null;
-      current = { ...current, families, activeFamilyId, settings: { ...current.settings, syncEnabled: !!activeFamilyId } };
+      current = { ...current, activeFamilyId, settings: { ...current.settings, syncEnabled: !!activeFamilyId } };
       const family = families.find((item) => item.id === activeFamilyId);
       if (!family) {
         databaseRef.current = current;
@@ -133,6 +150,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try {
       return await task;
     } catch (error) {
+      if (error instanceof AuthInteractionRequiredError) {
+        setAuth(microsoftAuth.snapshot());
+        // Bounce through Microsoft once without a prompt; a live Microsoft session comes straight
+        // back signed in, and a dead one just leaves the header asking the user to sign in.
+        void microsoftAuth.attemptSilentRedirect().catch(() => undefined);
+      }
       const message = error instanceof Error ? error.message : "Automaattinen synkronointi epäonnistui.";
       setSyncError(message);
       throw error;
@@ -142,11 +165,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // Restore the Microsoft session as soon as the app opens, so signing in is a one-off act rather
+  // than something the user repeats on every visit.
+  useEffect(() => {
+    let active = true;
+    microsoftAuth.initialize()
+      .then(async (state) => {
+        if (!active) return;
+        setAuth(state);
+        if (!state.account) return;
+        const restored = await microsoftAuth.restoreSession();
+        if (!active) return;
+        setAuth(microsoftAuth.snapshot());
+        if (!restored) await microsoftAuth.attemptSilentRedirect();
+      })
+      .catch((error) => console.warn("Microsoft-istunnon palautus epäonnistui", microsoftAuthErrorMessage(error)));
+    const onAuthChanged = (event: Event) => setAuth((event as CustomEvent<AuthState>).detail ?? microsoftAuth.snapshot());
+    window.addEventListener(microsoftAuthChangedEvent, onAuthChanged);
+    return () => { active = false; window.removeEventListener(microsoftAuthChangedEvent, onAuthChanged); };
+  }, []);
+
   useEffect(() => {
     if (loading || !loaded.current) return;
     const trigger = () => { void syncNow().catch((error) => console.warn("Automaattinen synkronointi epäonnistui", error)); };
+    // A delta-based round costs one request when nothing changed, so opening the app, returning to
+    // the tab or coming back online is enough to keep recipes current without a button.
     const initial = window.setTimeout(trigger, 250);
-    const interval = window.setInterval(trigger, 30_000);
+    const interval = window.setInterval(() => { if (document.visibilityState === "visible") trigger(); }, 60_000);
     const onVisibility = () => { if (document.visibilityState === "visible") trigger(); };
     window.addEventListener("focus", trigger);
     window.addEventListener("online", trigger);
@@ -168,6 +213,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const timer = window.setTimeout(() => { void syncNow().catch((error) => console.warn("Muutosten synkronointi epäonnistui", error)); }, 900);
     return () => window.clearTimeout(timer);
   }, [database.recipes, database.syncQueue.length, syncNow]);
+
+  const lastSyncedAt = database.families.find((family) => family.id === database.activeFamilyId)?.lastSyncedAt ?? null;
+
+  const signIn = useCallback(async () => {
+    const state = await microsoftAuth.signIn();
+    if (!state) return; // The browser leaves for Microsoft and comes back through the redirect handler.
+    setAuth(state);
+    await syncNow({ discover: true });
+  }, [syncNow]);
+
+  const signOut = useCallback(async () => {
+    const state = await microsoftAuth.signOut();
+    if (!state) return;
+    setAuth(state);
+    setSyncError(null);
+  }, []);
 
   const navigate = useCallback((next: Screen) => {
     setScreen(next);
@@ -284,13 +345,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }), []);
 
   const value = useMemo<AppContextValue>(() => ({
-    database, loading, storageError, syncing, syncError, screen, toasts, navigate, saveRecipe, saveRecipes,
+    database, loading, storageError, syncing, syncError, auth, lastSyncedAt, signIn, signOut, screen, toasts, navigate, saveRecipe, saveRecipes,
     deleteRecipe, restoreRecipe, permanentlyDeleteRecipe, markViewed, setDraft, setDatabase,
     syncNow,
     updateSettings, addCategory, updateCategory, removeCategory, moveCategory,
     addUnit, updateUnit, removeUnit, moveUnit, showToast,
     dismissToast: (id) => setToasts((items) => items.filter((toast) => toast.id !== id)),
-  }), [database, loading, storageError, syncing, syncError, screen, toasts, navigate, saveRecipe, saveRecipes,
+  }), [database, loading, storageError, syncing, syncError, auth, lastSyncedAt, signIn, signOut, screen, toasts, navigate, saveRecipe, saveRecipes,
     deleteRecipe, restoreRecipe, permanentlyDeleteRecipe, markViewed, setDraft, setDatabase,
     syncNow,
     updateSettings, addCategory, updateCategory, removeCategory, moveCategory,

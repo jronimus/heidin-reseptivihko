@@ -1,11 +1,29 @@
-import type { Family, FamilyRole, Recipe } from "../types";
+import type { Family, FamilyRole, Recipe, RecipeImage } from "../types";
 import { createId } from "../data/defaultData";
 import { GraphError, graphClient, type GraphClient } from "./graphClient";
 
 export interface DriveItem { id: string; name: string; eTag?: string; folder?: unknown; parentReference?: { driveId?: string; path?: string }; remoteItem?: { id: string; name?: string; folder?: unknown; parentReference?: { driveId?: string; path?: string } }; deleted?: unknown; }
 interface DeltaPage { value: DriveItem[]; "@odata.nextLink"?: string; "@odata.deltaLink"?: string; }
+export interface FamilyChanges { recipes: DriveItem[]; trash: DriveItem[]; deltaLink: string; fullResync: boolean; }
 const encodePath = (value: string) => value.split("/").map(encodeURIComponent).join("/");
 const familyRootName = "Heidin Reseptivihko Perheet";
+const deltaSelect = "$select=id,name,eTag,deleted,parentReference,file,folder";
+
+/** Runs the tasks a few at a time so a first sync of many recipes is not one long serial queue. */
+export async function mapWithConcurrency<T, R>(items: T[], limit: number, run: (item: T) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await run(items[index]);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
+const parentFolder = (item: DriveItem): string => (item.parentReference?.path ?? "").split("/").pop() ?? "";
 
 export class OneDriveService {
   constructor(private graph: GraphClient = graphClient) {}
@@ -45,17 +63,37 @@ export class OneDriveService {
   async putJson(family: Family, path: string, value: unknown, eTag?: string | null): Promise<DriveItem> {
     return this.graph.request(`/drives/${family.driveId}/items/${family.rootItemId}:/${encodePath(path)}:/content`, { method: "PUT", headers: eTag ? { "If-Match": eTag } : {}, body: JSON.stringify(value, null, 2) });
   }
+  /** Single-request read for callers that do not need the file's eTag. */
+  async getJsonContent<T>(family: Family, path: string): Promise<T> {
+    return this.graph.request<T>(`/drives/${family.driveId}/items/${family.rootItemId}:/${encodePath(path)}:/content`);
+  }
   async getJson<T>(family: Family, path: string): Promise<{ value: T; eTag: string | null }> {
     const item = await this.graph.request<DriveItem>(`/drives/${family.driveId}/items/${family.rootItemId}:/${encodePath(path)}`);
     const value = await this.graph.request<T>(`/drives/${family.driveId}/items/${item.id}/content`); return { value, eTag: item.eTag ?? null };
   }
-  async getRecipeByItem(family: Family, item: DriveItem): Promise<Recipe> {
+  /**
+   * Downloads a recipe. Image bytes already held locally are reused, so an edit to a recipe's
+   * text never re-downloads its photos — by far the slowest part of a sync.
+   */
+  async getRecipeByItem(family: Family, item: DriveItem, cached: RecipeImage[] = []): Promise<Recipe> {
     const recipe = await this.graph.request<Recipe>(`/drives/${family.driveId}/items/${item.id}/content`);
-    const images = [];
-    for (const image of recipe.images) {
-      const load = async (reference: string) => { if (!reference.startsWith("onedrive:")) return reference; const bytes = await this.graph.bytes(`/drives/${family.driveId}/items/${family.rootItemId}:/${encodePath(reference.slice(9))}:/content`); let binary = ""; bytes.forEach((value) => { binary += String.fromCharCode(value); }); return `data:image/webp;base64,${btoa(binary)}`; };
-      images.push({ ...image, dataUrl: await load(image.dataUrl), thumbnailDataUrl: await load(image.thumbnailDataUrl) });
-    }
+    const cachedById = new Map(cached.map((image) => [image.id, image]));
+    const load = async (reference: string, local: string | undefined) => {
+      if (!reference.startsWith("onedrive:")) return reference;
+      if (local && !local.startsWith("onedrive:")) return local;
+      const bytes = await this.graph.bytes(`/drives/${family.driveId}/items/${family.rootItemId}:/${encodePath(reference.slice(9))}:/content`);
+      let binary = "";
+      for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+      return `data:image/webp;base64,${btoa(binary)}`;
+    };
+    const images = await mapWithConcurrency(recipe.images, 4, async (image) => {
+      const local = cachedById.get(image.id);
+      return {
+        ...image,
+        dataUrl: await load(image.dataUrl, local?.dataUrl),
+        thumbnailDataUrl: await load(image.thumbnailDataUrl, local?.thumbnailDataUrl),
+      };
+    });
     return { ...recipe, images, sync: { ...recipe.sync, eTag: item.eTag ?? null, status: "synced", lastSyncedAt: new Date().toISOString() } };
   }
   async deletePath(family: Family, path: string, eTag?: string | null): Promise<void> {
@@ -75,32 +113,26 @@ export class OneDriveService {
     }
   }
   async discoverFamilies(username: string): Promise<Family[]> {
-    const owned = (await this.ownedFamilyRoots()).map((item) => ({ item, owned: true }));
-    const shared = (await this.sharedFamilies())
-      .filter((item) => item.remoteItem?.id && item.remoteItem.parentReference?.driveId)
-      .map((item) => ({ item, owned: false }));
-    const discovered: Family[] = [];
-    for (const candidate of [...owned, ...shared]) {
+    const [ownedRoots, sharedRoots] = await Promise.all([this.ownedFamilyRoots(), this.sharedFamilies()]);
+    const candidates = [
+      ...ownedRoots.map((item) => ({ item, owned: true })),
+      ...sharedRoots.filter((item) => item.remoteItem?.id && item.remoteItem.parentReference?.driveId).map((item) => ({ item, owned: false })),
+    ];
+    const discovered = await mapWithConcurrency(candidates, 4, async (candidate): Promise<Family | null> => {
       const driveId = candidate.owned ? candidate.item.parentReference?.driveId : candidate.item.remoteItem?.parentReference?.driveId;
       const rootItemId = candidate.owned ? candidate.item.id : candidate.item.remoteItem?.id;
-      if (!driveId || !rootItemId) continue;
+      if (!driveId || !rootItemId) return null;
       const placeholder: Family = { id: rootItemId, name: candidate.item.name, ownerAccountId: "", driveId, rootItemId, role: candidate.owned ? "owner" : "editor", members: [], deltaLink: null, lastSyncedAt: null };
       try {
-        const stored = (await this.getJson<Family>(placeholder, "settings/family.json")).value;
+        const stored = await this.getJsonContent<Family>(placeholder, "settings/family.json");
         const memberRole = stored.members.find((member) => member.email.toLocaleLowerCase() === username.toLocaleLowerCase())?.role;
-        discovered.push({
-          ...stored,
-          driveId,
-          rootItemId,
-          role: candidate.owned ? "owner" : memberRole ?? "editor",
-          deltaLink: null,
-          lastSyncedAt: null,
-        });
+        return { ...stored, driveId, rootItemId, role: candidate.owned ? "owner" : memberRole ?? "editor", deltaLink: null, lastSyncedAt: null };
       } catch {
         // Other shared OneDrive folders are expected and are not recipe families.
+        return null;
       }
-    }
-    return [...new Map(discovered.map((family) => [family.id, family])).values()];
+    });
+    return [...new Map(discovered.filter((family): family is Family => !!family).map((family) => [family.id, family])).values()];
   }
   private async children(family: Family, path: string): Promise<DriveItem[]> {
     let next = `/drives/${family.driveId}/items/${family.rootItemId}:/${encodePath(path)}:/children?$select=id,name,eTag,deleted,parentReference`;
@@ -115,9 +147,38 @@ export class OneDriveService {
   async recipeItems(family: Family): Promise<DriveItem[]> { return (await this.children(family, "recipes")).filter((item) => item.name.endsWith(".json")); }
   async trashItems(family: Family): Promise<DriveItem[]> { return (await this.children(family, "trash")).filter((item) => item.name.endsWith(".json")); }
   async delta(family: Family): Promise<{ changes: DriveItem[]; deltaLink: string }> {
-    let next = family.deltaLink ?? `/drives/${family.driveId}/items/${family.rootItemId}/delta`; const changes: DriveItem[] = []; let deltaLink = family.deltaLink ?? "";
+    let next = family.deltaLink ?? `/drives/${family.driveId}/items/${family.rootItemId}/delta?${deltaSelect}`; const changes: DriveItem[] = []; let deltaLink = family.deltaLink ?? "";
     do { const page = await this.graph.request<DeltaPage>(next); changes.push(...page.value); next = page["@odata.nextLink"] ?? ""; deltaLink = page["@odata.deltaLink"] ?? deltaLink; } while (next);
     return { changes, deltaLink };
+  }
+
+  /**
+   * The change feed a sync runs on. With a stored delta link an unchanged vault costs a single
+   * request that returns nothing, instead of listing every recipe and trash file each time.
+   */
+  async familyChanges(family: Family): Promise<FamilyChanges> {
+    try {
+      const { changes, deltaLink } = await this.delta(family);
+      if (!deltaLink) throw new GraphError("OneDrive ei palauttanut muutoslinkkiä.", 0, null);
+      const relevant = changes.filter((item) => !item.folder && item.name.endsWith(".json"));
+      return {
+        recipes: relevant.filter((item) => parentFolder(item) === "recipes"),
+        trash: relevant.filter((item) => parentFolder(item) === "trash"),
+        deltaLink,
+        fullResync: !family.deltaLink,
+      };
+    } catch (error) {
+      // An expired or rejected delta link must not strand the user: fall back to a full listing
+      // and let the next round start a fresh delta.
+      if (family.deltaLink && error instanceof GraphError && (error.status === 410 || error.status === 400)) {
+        return this.familyChanges({ ...family, deltaLink: null });
+      }
+      if (error instanceof GraphError && error.status !== 404) {
+        const [recipes, trash] = await Promise.all([this.recipeItems(family), this.trashItems(family)]);
+        return { recipes, trash, deltaLink: "", fullResync: true };
+      }
+      throw error;
+    }
   }
 }
 

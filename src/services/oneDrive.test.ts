@@ -28,8 +28,7 @@ describe("OneDrive-perhepalvelu", () => {
     const graph = { request: async (path: string) => {
       if (path.includes("Heidin%20Reseptivihko%20Perheet") && path.includes("children")) return { value: [{ id: "root", name: "Heidit", folder: {}, parentReference: { driveId: "drive-owner" } }] };
       if (path.includes("sharedWithMe")) return { value: [] };
-      if (path.endsWith(":/settings/family.json")) return { id: "family-json", name: "family.json", eTag: "tag" };
-      if (path.endsWith("/family-json/content")) return family;
+      if (path.endsWith(":/settings/family.json:/content")) return family;
       throw new Error(`Odottamaton pyyntö: ${path}`);
     } } as unknown as GraphClient;
     const result = await new OneDriveService(graph).discoverFamilies("heidi@example.com");
@@ -37,13 +36,43 @@ describe("OneDrive-perhepalvelu", () => {
     expect(result[0]).toMatchObject({ id: "f1", driveId: "drive-owner", rootItemId: "root", role: "owner" });
   });
 
+  it("erottelee delta-muutokset reseptien ja roskakorin kesken", async () => {
+    const graph = { request: async () => ({
+      value: [
+        { id: "1", name: "r1.json", eTag: "a", parentReference: { path: "/drive/root:/Heidin Reseptivihko Perheet/Heidit/recipes" } },
+        { id: "2", name: "r2.json", eTag: "b", parentReference: { path: "/drive/root:/Heidin Reseptivihko Perheet/Heidit/trash" } },
+        { id: "3", name: "r1.json", eTag: "c", parentReference: { path: "/drive/root:/Heidin Reseptivihko Perheet/Heidit/history" } },
+        { id: "4", name: "kuva.webp", parentReference: { path: "/drive/root:/Heidin Reseptivihko Perheet/Heidit/images/r1" } },
+        { id: "5", name: "recipes", folder: {}, parentReference: { path: "/drive/root:/Heidin Reseptivihko Perheet/Heidit" } },
+      ],
+      "@odata.deltaLink": "https://delta",
+    }) } as unknown as GraphClient;
+    const changes = await new OneDriveService(graph).familyChanges(family);
+    expect(changes.recipes.map((item) => item.id)).toEqual(["1"]);
+    expect(changes.trash.map((item) => item.id)).toEqual(["2"]);
+    expect(changes.deltaLink).toBe("https://delta");
+    expect(changes.fullResync).toBe(true);
+  });
+
+  it("aloittaa täyden haun uudelleen, kun delta-linkki on vanhentunut", async () => {
+    const paths: string[] = [];
+    const graph = { request: async (path: string) => {
+      paths.push(path);
+      if (path === "https://vanha-delta") throw new GraphError("resyncRequired", 410, {});
+      return { value: [{ id: "1", name: "r1.json", parentReference: { path: "/drive/root:/x/recipes" } }], "@odata.deltaLink": "https://uusi-delta" };
+    } } as unknown as GraphClient;
+    const changes = await new OneDriveService(graph).familyChanges({ ...family, deltaLink: "https://vanha-delta" });
+    expect(changes.deltaLink).toBe("https://uusi-delta");
+    expect(changes.recipes).toHaveLength(1);
+    expect(paths[1]).toContain("/delta?");
+  });
+
   it("löytää jaetun perheen automaattisesti ja säilyttää jäsenen roolin", async () => {
     const sharedFamily: Family = { ...family, members: [{ id: "m1", email: "jasen@example.com", displayName: "Jäsen", role: "viewer" }] };
     const graph = { request: async (path: string) => {
       if (path.includes("Heidin%20Reseptivihko%20Perheet")) throw new GraphError("ei kansiota", 404, {});
       if (path.includes("sharedWithMe")) return { value: [{ id: "shared", name: "Heidit", remoteItem: { id: "root-shared", parentReference: { driveId: "drive-shared" } } }] };
-      if (path.endsWith(":/settings/family.json")) return { id: "family-json", name: "family.json", eTag: "tag" };
-      if (path.endsWith("/family-json/content")) return sharedFamily;
+      if (path.endsWith(":/settings/family.json:/content")) return sharedFamily;
       throw new Error(`Odottamaton pyyntö: ${path}`);
     } } as unknown as GraphClient;
     const result = await new OneDriveService(graph).discoverFamilies("JASEN@example.com");

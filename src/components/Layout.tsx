@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useApp } from "../context/AppContext";
 import type { Screen } from "../types";
 import { ToastRegion } from "./ToastRegion";
+import { AccountMenu } from "./AccountMenu";
 
 const items: Array<{ screen: Screen; label: string; icon: typeof Home }> = [
   { screen: { name: "home" }, label: "Reseptit", icon: Home },
@@ -19,10 +20,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="app-shell">
-      <header className="mobile-header no-print">
-        <button className="icon-button" onClick={() => setMenuOpen(true)} aria-label="Avaa valikko"><Menu /></button>
+      <header className="app-topbar no-print">
+        <button className="icon-button menu-toggle" onClick={() => setMenuOpen(true)} aria-label="Avaa valikko"><Menu /></button>
         <button className="mobile-brand" onClick={() => navigate({ name: "home" })}><BookOpen /> Heidin Reseptivihko</button>
-        <button className="icon-button accent" onClick={() => navigate({ name: "editor" })} aria-label="Lisää resepti"><Plus /></button>
+        <div className="topbar-actions">
+          <AccountMenu />
+          <button className="icon-button accent new-recipe-shortcut" onClick={() => navigate({ name: "editor" })} aria-label="Lisää resepti"><Plus /></button>
+        </div>
       </header>
 
       <aside className={`sidebar no-print ${menuOpen ? "open" : ""}`} aria-label="Päävalikko">

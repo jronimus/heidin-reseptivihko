@@ -26,12 +26,21 @@ Windows 10/11 sisältää tavallisesti sovelluksen tarvitseman Microsoft Edge We
 - tulostus ja PDF-tallennus Windowsin tulostusikkunan kautta
 - yksi pakattu `.arkisto`-varmuuskopio sekä ihmisluettava JSON-vienti
 - täysin suomenkielinen ja offline-tilassa toimiva käyttöliittymä
+- vapaaehtoinen OneDrive-synkronointi perheen kesken
+
+## Microsoft-kirjautuminen ja synkronointi
+
+Synkronointi on vapaaehtoinen lisä: ilman kirjautumista sovellus toimii kokonaan paikallisesti eikä lähetä verkkopyyntöjä.
+
+Kirjautuminen ja tilin tila ovat sovelluksen yläpalkissa. Kun käyttäjä on kerran kirjautunut Microsoft-tilillä, istunto säilyy selaimen `localStorage`-välimuistissa ja uusitaan taustalla ilman käyttäjän toimia. Jos Microsoftin oma istunto on vielä voimassa, sovellus hakee uudet tunnisteet automaattisesti; vasta silloin, kun sekään ei riitä, yläpalkki pyytää kirjautumaan uudelleen.
+
+Reseptit synkronoituvat itsestään sovelluksen avautuessa, muutosten jälkeen, sovellukseen palattaessa ja verkkoyhteyden palautuessa. Muutokset luetaan OneDriven delta-rajapinnalla tallennetun delta-linkin avulla, joten kierros, jolla mitään ei ole muuttunut, maksaa yhden pyynnön. Kuvia ei ladata uudelleen, jos samat tiedostot ovat jo laitteella. Yläpalkin `Synkronoi nyt` on vain varakeino virhetilanteisiin, ei normaalin käytön edellytys.
 
 ## Tietojen säilytys
 
 Tauri-versio tallentaa tietokannan käyttäjän paikalliseen sovellusdatahakemistoon tiedostona `reseptivihko.json`. Kirjoitus tehdään väliaikaisen tiedoston kautta, ja edellinen versio säilytetään tiedostona `reseptivihko.json.edellinen`. Kuvat tallennetaan pakattuina tietokannan sisään, joten varmuuskopio sisältää automaattisesti kaiken.
 
-Sovellus ei lähetä verkkopyyntöjä. Fontit ja Lucide-kuvakkeet paketoidaan sovelluksen mukaan.
+Ilman Microsoft-kirjautumista sovellus ei lähetä verkkopyyntöjä. Fontit ja Lucide-kuvakkeet paketoidaan sovelluksen mukaan.
 
 ## Kehittäminen
 
