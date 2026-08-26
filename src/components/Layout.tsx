@@ -1,4 +1,4 @@
-import { BookOpen, FolderHeart, Home, Import, Menu, Plus, Settings, Tags, Trash2, X } from "lucide-react";
+import { BookOpen, FolderHeart, Home, Import, Menu, MessageSquareWarning, Plus, Settings, Tags, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { useApp } from "../context/AppContext";
 import type { Screen } from "../types";
@@ -45,6 +45,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <div className="sidebar-actions">
           <button className="button primary full" onClick={() => { navigate({ name: "editor" }); setMenuOpen(false); }}><Plus /> Uusi resepti</button>
           <button className="button ghost full" onClick={() => { navigate({ name: "import" }); setMenuOpen(false); }}><Import /> Tuo Word-reseptejä</button>
+          <button className="button ghost full" onClick={() => { navigate({ name: "settings" }); setMenuOpen(false); window.setTimeout(() => document.getElementById("feedback")?.scrollIntoView({ behavior: "smooth" }), 80); }}><MessageSquareWarning /> Anna palautetta</button>
         </div>
         <div className="sidebar-note"><FolderHeart /><span>{syncing ? "Synkronoidaan OneDriveen…" : syncError ? "Synkronointi vaatii huomiota" : database.settings.syncEnabled ? `Synkronointi: ${database.syncQueue.length ? `${database.syncQueue.length} muutosta jonossa` : "ajan tasalla"}` : "Paikallinen tila · ei pilviyhteyttä"}</span></div>
       </aside>

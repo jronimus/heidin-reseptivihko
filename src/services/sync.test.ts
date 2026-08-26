@@ -118,4 +118,21 @@ describe("synkronoinnin ristiriidat", () => {
     expect(result.recipes[0].title).toBe("Paikallinen");
     expect(result.recipes[0].sync.status).toBe("pending");
   });
+
+  it("lataa muut reseptit vaikka yhden etätiedoston lukeminen epäonnistuu ja ilmoittaa vajaan tilan", async () => {
+    const remoteRecipe = { ...createEmptyRecipe(), id: "ok", title: "Onnistuu", sync: { ...createEmptyRecipe().sync, status: "synced" as const } };
+    const drive = {
+      recipeItems: async () => [{ id: "broken", name: "broken.json", eTag: "bad" }, { id: "ok", name: "ok.json", eTag: "good" }],
+      trashItems: async () => [],
+      getRecipeByItem: async (_family: Family, item: { id: string }) => {
+        if (item.id === "broken") throw new Error("kuva puuttuu");
+        return remoteRecipe;
+      },
+    } as unknown as OneDriveService;
+
+    const result = await new SyncService(drive).synchronize({ ...createDefaultDatabase(), families: [family], activeFamilyId: family.id }, family);
+    expect(result.database.recipes.map((recipe) => recipe.id)).toContain("ok");
+    expect(result.failures).toEqual(["broken.json: kuva puuttuu"]);
+    expect(result.database.families[0].lastSyncedAt).toBeNull();
+  });
 });

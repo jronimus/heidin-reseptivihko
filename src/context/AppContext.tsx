@@ -40,6 +40,7 @@ interface AppContextValue {
   updateUnit: (unit: MeasurementUnit) => void;
   removeUnit: (id: string) => void;
   moveUnit: (id: string, direction: -1 | 1) => void;
+  sortUnitsAlphabetically: () => void;
   showToast: (text: string, kind?: ToastMessage["kind"]) => void;
   dismissToast: (id: string) => void;
 }
@@ -142,6 +143,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const committed = latest === base ? result.database : syncService.mergeConcurrentChanges(base, result.database, latest);
       databaseRef.current = committed;
       setDatabaseState(committed);
+      if (result.failures.length) throw new Error(`OneDrive-synkronointi jäi kesken (${result.failures.length} tiedostoa): ${result.failures.slice(0, 3).join("; ")}`);
       setSyncError(null);
       return result.changeCount;
     })();
@@ -339,19 +341,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const ordered = [...current.units].sort((a, b) => a.sortOrder - b.sortOrder);
     return { ...current, units: moveItem(ordered, ordered.findIndex((item) => item.id === id), direction).map((item, index) => ({ ...item, sortOrder: index })) };
   }), []);
+  const sortUnitsAlphabetically = useCallback(() => setDatabaseState((current) => ({
+    ...current,
+    units: [...current.units].sort((a, b) => a.abbreviation.localeCompare(b.abbreviation, "fi", { sensitivity: "base" })).map((unit, sortOrder) => ({ ...unit, sortOrder })),
+  })), []);
 
   const value = useMemo<AppContextValue>(() => ({
     database, loading, storageError, syncing, syncError, auth, lastSyncedAt, signIn, signOut, screen, toasts, navigate, saveRecipe, saveRecipes,
     deleteRecipe, restoreRecipe, permanentlyDeleteRecipe, markViewed, setDraft, setDatabase,
     syncNow,
     updateSettings, addCategory, updateCategory, removeCategory, moveCategory,
-    addUnit, updateUnit, removeUnit, moveUnit, showToast,
+    addUnit, updateUnit, removeUnit, moveUnit, sortUnitsAlphabetically, showToast,
     dismissToast: (id) => setToasts((items) => items.filter((toast) => toast.id !== id)),
   }), [database, loading, storageError, syncing, syncError, auth, lastSyncedAt, signIn, signOut, screen, toasts, navigate, saveRecipe, saveRecipes,
     deleteRecipe, restoreRecipe, permanentlyDeleteRecipe, markViewed, setDraft, setDatabase,
     syncNow,
     updateSettings, addCategory, updateCategory, removeCategory, moveCategory,
-    addUnit, updateUnit, removeUnit, moveUnit, showToast]);
+    addUnit, updateUnit, removeUnit, moveUnit, sortUnitsAlphabetically, showToast]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

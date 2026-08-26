@@ -54,7 +54,7 @@ export function displayAmount(value: number | null): string {
 }
 
 export function displayIngredientQuantity(ingredient: Ingredient, originalServings: number | null, servings: number): string {
-  if (ingredient.amount !== null && ingredient.quantityText && /^\s*(?:noin\s+)?(?:\d+(?:[.,]\d+)?|[½¼¾⅓⅔]|\d+[½¼¾])\s*$/i.test(ingredient.quantityText)) {
+  if (ingredient.amount !== null && /^\s*(?:noin\s+)?\d+(?:[.,]\d+)?\s*$/i.test(ingredient.quantityText)) {
     const prefix = /^\s*noin\s+/i.test(ingredient.quantityText) ? "noin " : "";
     return `${prefix}${displayAmount(scaledAmount(ingredient.amount, originalServings, servings))}`;
   }
@@ -83,9 +83,12 @@ export function parseIngredientLine(line: string): Ingredient {
   else if (/^\d+\s+\d+\/\d+$/.test(numericText)) { const [whole, fraction] = numericText.split(/\s+/); const [a, b] = fraction.split("/").map(Number); amount = Number(whole) + a / b; }
   else if (/^\d+\/\d+$/.test(numericText)) { const [a, b] = numericText.split("/").map(Number); amount = a / b; }
   else if (/^\d+(?:[.,]\d+)?$/.test(numericText)) amount = Number(numericText.replace(",", "."));
+  const decimalQuantity = amount !== null && Number.isFinite(amount)
+    ? `${/^noin\s+/i.test(quantityText) ? "noin " : ""}${displayAmount(amount)}`
+    : quantityText;
   return {
     id: crypto.randomUUID(),
-    quantityText,
+    quantityText: decimalQuantity,
     amount: amount !== null && Number.isFinite(amount) ? amount : null,
     unitId: null,
     unit: match?.[2] ?? "",
