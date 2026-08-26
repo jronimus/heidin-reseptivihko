@@ -60,6 +60,8 @@ describe("synkronoinnin ristiriidat", () => {
         return { id: recipe.id, name: `${recipe.id}.json`, eTag: `etag-${recipe.id}` };
       },
       familyChanges: async () => ({ recipes: [...remote.keys()].map((id) => ({ id, name: `${id}.json`, eTag: `etag-${id}` })), trash: [], deltaLink: "https://delta", fullResync: true }),
+      recipeItems: async () => [...remote.keys()].map((id) => ({ id, name: `${id}.json`, eTag: `etag-${id}` })),
+      trashItems: async () => [],
       getRecipeByItem: async (_family: Family, item: { id: string; eTag?: string }) => {
         const recipe = structuredClone(remote.get(item.id)!);
         return { ...recipe, sync: { ...recipe.sync, eTag: item.eTag ?? null, status: "synced" as const } };
@@ -122,6 +124,7 @@ describe("synkronoinnin ristiriidat", () => {
   it("lataa muut reseptit vaikka yhden etätiedoston lukeminen epäonnistuu ja ilmoittaa vajaan tilan", async () => {
     const remoteRecipe = { ...createEmptyRecipe(), id: "ok", title: "Onnistuu", sync: { ...createEmptyRecipe().sync, status: "synced" as const } };
     const drive = {
+      familyChanges: async () => ({ recipes: [], trash: [], deltaLink: "https://delta", fullResync: false }),
       recipeItems: async () => [{ id: "broken", name: "broken.json", eTag: "bad" }, { id: "ok", name: "ok.json", eTag: "good" }],
       trashItems: async () => [],
       getRecipeByItem: async (_family: Family, item: { id: string }) => {
