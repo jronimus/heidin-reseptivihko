@@ -60,6 +60,8 @@ describe("synkronoinnin ristiriidat", () => {
         return { id: recipe.id, name: `${recipe.id}.json`, eTag: `etag-${recipe.id}` };
       },
       familyChanges: async () => ({ recipes: [...remote.keys()].map((id) => ({ id, name: `${id}.json`, eTag: `etag-${id}` })), trash: [], deltaLink: "https://delta", fullResync: true }),
+      recipeItems: async () => [...remote.keys()].map((id) => ({ id, name: `${id}.json`, eTag: `etag-${id}` })),
+      trashItems: async () => [],
       getRecipeByItem: async (_family: Family, item: { id: string; eTag?: string }) => {
         const recipe = structuredClone(remote.get(item.id)!);
         return { ...recipe, sync: { ...recipe.sync, eTag: item.eTag ?? null, status: "synced" as const } };
@@ -117,5 +119,23 @@ describe("synkronoinnin ristiriidat", () => {
     const result = await new SyncService(drive).pull(database, family, [{ id: local.id, name: `${local.id}.json`, eTag: "etag-1" }]);
     expect(result.recipes[0].title).toBe("Paikallinen");
     expect(result.recipes[0].sync.status).toBe("pending");
+  });
+
+  it("lataa muut reseptit vaikka yhden etätiedoston lukeminen epäonnistuu ja ilmoittaa vajaan tilan", async () => {
+    const remoteRecipe = { ...createEmptyRecipe(), id: "ok", title: "Onnistuu", sync: { ...createEmptyRecipe().sync, status: "synced" as const } };
+    const drive = {
+      familyChanges: async () => ({ recipes: [], trash: [], deltaLink: "https://delta", fullResync: false }),
+      recipeItems: async () => [{ id: "broken", name: "broken.json", eTag: "bad" }, { id: "ok", name: "ok.json", eTag: "good" }],
+      trashItems: async () => [],
+      getRecipeByItem: async (_family: Family, item: { id: string }) => {
+        if (item.id === "broken") throw new Error("kuva puuttuu");
+        return remoteRecipe;
+      },
+    } as unknown as OneDriveService;
+
+    const result = await new SyncService(drive).synchronize({ ...createDefaultDatabase(), families: [family], activeFamilyId: family.id }, family);
+    expect(result.database.recipes.map((recipe) => recipe.id)).toContain("ok");
+    expect(result.failures).toEqual(["broken.json: kuva puuttuu"]);
+    expect(result.database.families[0].lastSyncedAt).toBeNull();
   });
 });

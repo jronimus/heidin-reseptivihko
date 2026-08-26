@@ -39,7 +39,7 @@ export const defaultCategories = (): Category[] => categoryNames.map((name, inde
 export const defaultUnits = (): MeasurementUnit[] => unitNames.map((abbreviation, index) => ({ id: `unit-${abbreviation}`, name: abbreviation, abbreviation, sortOrder: index }));
 
 export const createDefaultDatabase = (): Database => ({
-  schemaVersion: 4, recipes: [], categories: defaultCategories(), units: defaultUnits(),
+  schemaVersion: 5, recipes: [], categories: defaultCategories(), units: defaultUnits(),
   settings: { includeImagesInPrint: true, printLayout: "normal", lastBackupAt: null, viewMode: "grid", syncEnabled: false, theme: "system" },
   draft: null, families: [], activeFamilyId: null, syncQueue: [], conflicts: [], history: [],
 });

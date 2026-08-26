@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findRecipeByTitle, formatCookTime, formatMinutes, normalizedRecipeTitle, parseDurationInput, parseIngredientLine, planRecipeImport, scaledAmount, totalMinutes } from "./recipeUtils";
+import { displayIngredientQuantity, findRecipeByTitle, formatCookTime, formatMinutes, normalizedRecipeTitle, parseDurationInput, parseIngredientLine, planRecipeImport, scaledAmount, totalMinutes } from "./recipeUtils";
 import { createEmptyRecipe } from "../data/defaultData";
 
 describe("annosmäärän muuttaminen", () => {
@@ -9,6 +9,11 @@ describe("annosmäärän muuttaminen", () => {
 
   it("jättää sanallisen määrän ennalleen", () => {
     expect(scaledAmount(null, 4, 8)).toBeNull();
+  });
+
+  it("skaalaa myös yksiköttömän numeerisen määrän", () => {
+    const ingredient = { ...createEmptyRecipe().sections[0].ingredients[0], quantityText: "1", amount: 1, unit: "" };
+    expect(displayIngredientQuantity(ingredient, 10, 7)).toBe("0,7");
   });
 });
 
@@ -24,7 +29,11 @@ describe("ainesosan tunnistus", () => {
     expect(parseIngredientLine("½ tl suolaa").amount).toBe(0.5);
   });
 
-  it.each(["1½", "1 1/2", "2–3", "noin 2", "ripaus", "maun mukaan"])("säilyttää vapaan määrän %s tekstinä", (quantity) => {
+  it.each([["1½", "1,5"], ["1 1/2", "1,5"]])("muuntaa murtoluvun %s desimaaliksi", (quantity, expected) => {
+    expect(parseIngredientLine(`${quantity} tl suolaa`).quantityText).toBe(expected);
+  });
+
+  it.each(["2–3", "noin 2", "ripaus", "maun mukaan"])("säilyttää vapaan määrän %s tekstinä", (quantity) => {
     expect(parseIngredientLine(`${quantity} tl suolaa`).quantityText).toBe(quantity);
   });
 

@@ -1,6 +1,7 @@
 import type { Family, FamilyRole, Recipe, RecipeImage } from "../types";
 import { createId } from "../data/defaultData";
 import { GraphError, graphClient, type GraphClient } from "./graphClient";
+import { migrateRecipe } from "../lib/storage";
 
 export interface DriveItem { id: string; name?: string; eTag?: string; folder?: unknown; parentReference?: { driveId?: string; path?: string }; remoteItem?: { id: string; name?: string; folder?: unknown; parentReference?: { driveId?: string; path?: string } }; deleted?: unknown; }
 interface DeltaPage { value: DriveItem[]; "@odata.nextLink"?: string; "@odata.deltaLink"?: string; }
@@ -83,7 +84,7 @@ export class OneDriveService {
    * text never re-downloads its photos — by far the slowest part of a sync.
    */
   async getRecipeByItem(family: Family, item: DriveItem, cached: RecipeImage[] = []): Promise<Recipe> {
-    const recipe = await this.graph.request<Recipe>(`/drives/${family.driveId}/items/${item.id}/content`);
+    const recipe = migrateRecipe(await this.graph.request<Recipe>(`/drives/${family.driveId}/items/${item.id}/content`));
     const cachedById = new Map(cached.map((image) => [image.id, image]));
     const load = async (reference: string, local: string | undefined) => {
       if (!reference.startsWith("onedrive:")) return reference;

@@ -115,21 +115,36 @@ function downloadBlob(blob: Blob, name: string) { const url = URL.createObjectUR
 function chooseBrowserFile(accept: string[]): Promise<File | null> { return new Promise((resolve) => { const input = document.createElement("input"); input.type = "file"; input.accept = accept.join(","); input.onchange = () => resolve(input.files?.[0] ?? null); input.oncancel = () => resolve(null); input.click(); }); }
 
 const quantityToNumber = (value: string): number | null => {
+  const clean = value.trim().replace(/^noin\s+/i, "");
   const fractions: Record<string, number> = { "½": .5, "¼": .25, "¾": .75, "⅓": 1 / 3, "⅔": 2 / 3 };
-  if (fractions[value]) return fractions[value];
-  const simple = value.match(/^\s*(\d+(?:[.,]\d+)?)\s*$/);
+  if (fractions[clean]) return fractions[clean];
+  const mixedGlyph = clean.match(/^(\d+)([½¼¾⅓⅔])$/);
+  if (mixedGlyph) return Number(mixedGlyph[1]) + fractions[mixedGlyph[2]];
+  const mixed = clean.match(/^(\d+)\s+(\d+)\/(\d+)$/);
+  if (mixed && Number(mixed[3])) return Number(mixed[1]) + Number(mixed[2]) / Number(mixed[3]);
+  const fraction = clean.match(/^(\d+)\/(\d+)$/);
+  if (fraction && Number(fraction[2])) return Number(fraction[1]) / Number(fraction[2]);
+  const simple = clean.match(/^\s*(\d+(?:[.,]\d+)?)\s*$/);
   return simple ? Number(simple[1].replace(",", ".")) : null;
 };
 
-function migrateIngredient(value: Partial<Ingredient> & { amount?: number | null }): Ingredient {
-  const quantityText = value.quantityText ?? (value.amount === null || value.amount === undefined ? "" : new Intl.NumberFormat("fi-FI", { maximumFractionDigits: 3 }).format(value.amount));
+const decimalQuantityText = (value: string, amount: number | null): string => {
+  if (amount === null || !/[½¼¾⅓⅔/]/.test(value)) return value;
+  const prefix = /^\s*noin\s+/i.test(value) ? "noin " : "";
+  return `${prefix}${new Intl.NumberFormat("fi-FI", { maximumFractionDigits: 3 }).format(amount)}`;
+};
+
+export function migrateIngredient(value: Partial<Ingredient> & { amount?: number | null }): Ingredient {
+  const originalQuantity = value.quantityText ?? (value.amount === null || value.amount === undefined ? "" : new Intl.NumberFormat("fi-FI", { maximumFractionDigits: 3 }).format(value.amount));
+  const amount = value.amount ?? quantityToNumber(originalQuantity);
+  const quantityText = decimalQuantityText(originalQuantity, amount);
   return {
-    id: value.id ?? createId(), quantityText, amount: value.amount ?? quantityToNumber(quantityText),
+    id: value.id ?? createId(), quantityText, amount,
     unitId: value.unitId ?? null, unit: value.unit ?? "", name: value.name ?? "", note: value.note ?? "",
   };
 }
 
-function migrateRecipe(value: Partial<Recipe>): Recipe {
+export function migrateRecipe(value: Partial<Recipe>): Recipe {
   const defaults = createDefaultDatabase().recipes[0];
   const oldIngredients = (value.ingredients ?? []).map(migrateIngredient);
   const oldSteps = (value.steps ?? []).map((step) => ({ id: step.id ?? createId(), text: step.text ?? "" }));
@@ -162,7 +177,7 @@ export function migrateDatabase(input: Database): Database {
   return {
     ...defaults,
     ...input,
-    schemaVersion: 4,
+    schemaVersion: 5,
     recipes: Array.isArray(input.recipes) ? input.recipes.map(migrateRecipe) : [],
     categories: Array.isArray(input.categories) && input.categories.length
       ? input.categories.map((category, index) => ({ ...category, sortOrder: category.sortOrder ?? index }))

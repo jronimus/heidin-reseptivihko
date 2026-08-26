@@ -4,6 +4,7 @@ import { GraphError } from "./graphClient";
 import { mapWithConcurrency, oneDriveService, recipeIdOf, type DriveItem, type OneDriveService } from "./oneDrive";
 
 export class SyncService {
+  private auditedFamilies = new Set<string>();
   constructor(private drive: OneDriveService = oneDriveService) {}
   mergeConcurrentChanges(base: Database, synced: Database, latest: Database): Database {
     const baseQueueIds = new Set(base.syncQueue.map((operation) => operation.id));
@@ -134,19 +135,45 @@ export class SyncService {
     }
     return { ...database, recipes };
   }
-  async synchronize(database: Database, family: Family): Promise<{ database: Database; changeCount: number }> {
+  async synchronize(database: Database, family: Family): Promise<{ database: Database; changeCount: number; failures: string[] }> {
     let next = this.queueLocalRecipes(database, family);
     next = await this.flush(next, family);
     // Pushed changes come back in the same delta feed, so read it only after flushing.
     const changes = await this.drive.familyChanges(next.families.find((item) => item.id === family.id) ?? family);
-    next = await this.pull(next, family, changes.recipes);
-    next = await this.pullTrash(next, family, changes.trash);
+    const failures = next.syncQueue
+      .filter((operation) => operation.familyId === family.id && operation.lastError)
+      .map((operation) => `${operation.entityId}: ${operation.lastError}`);
+    const fullAudit = changes.fullResync || !this.auditedFamilies.has(family.id);
+    const [recipeItems, trashItems] = fullAudit
+      ? await Promise.all([this.drive.recipeItems(family), this.drive.trashItems(family)])
+      : [changes.recipes, changes.trash];
+    for (const item of recipeItems) {
+      try { next = await this.pull(next, family, [item]); }
+      catch (error) { failures.push(`${item.name ?? item.id}: ${error instanceof Error ? error.message : "lataus epäonnistui"}`); }
+    }
+    for (const item of trashItems) {
+      try { next = await this.pullTrash(next, family, [item]); }
+      catch (error) { failures.push(`${item.name ?? item.id}: ${error instanceof Error ? error.message : "roskakorilataus epäonnistui"}`); }
+    }
+    if (fullAudit) {
+      const localIds = new Set(next.recipes.map((recipe) => recipe.id));
+      for (const item of recipeItems) {
+        const id = recipeIdOf(item);
+        const label = item.name ?? item.id;
+        if (id && !localIds.has(id) && !failures.some((failure) => failure.startsWith(`${label}:`))) failures.push(`${label}: resepti puuttuu paikallisesta tietokannasta tarkistuksen jälkeen`);
+      }
+    }
     const syncedAt = new Date().toISOString();
+    if (!failures.length) this.auditedFamilies.add(family.id);
     next = {
       ...next,
-      families: next.families.map((item) => item.id === family.id ? { ...item, deltaLink: changes.deltaLink || null, lastSyncedAt: syncedAt } : item),
+      families: next.families.map((item) => item.id === family.id ? {
+        ...item,
+        deltaLink: failures.length ? item.deltaLink : changes.deltaLink || null,
+        lastSyncedAt: failures.length ? item.lastSyncedAt : syncedAt,
+      } : item),
     };
-    return { database: next, changeCount: changes.recipes.length + changes.trash.length };
+    return { database: next, changeCount: recipeItems.length + trashItems.length, failures };
   }
 }
 

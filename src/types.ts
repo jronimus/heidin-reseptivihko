@@ -2,9 +2,9 @@ export type SyncStatus = "local" | "pending" | "synced" | "conflict" | "error";
 
 export interface Ingredient {
   id: string;
-  /** Original free-form quantity. Kept as text so values such as 1½ and "maun mukaan" survive. */
+  /** Finnish decimal quantity text. Legacy fractions are converted during migration. */
   quantityText: string;
-  /** Legacy numeric value used for safe serving scaling when the quantity is unambiguous. */
+  /** Numeric value used for serving scaling, whether or not a unit is selected. */
   amount: number | null;
   unitId: string | null;
   unit: string;

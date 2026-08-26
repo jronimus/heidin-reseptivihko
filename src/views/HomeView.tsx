@@ -19,6 +19,9 @@ export function HomeView() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const recipes = database.recipes.filter((recipe) => !recipe.deletedAt);
   const tags = [...new Set(recipes.flatMap((recipe) => recipe.tags))].sort((a, b) => a.localeCompare(b, "fi"));
+  const tagSuggestions = query.trim()
+    ? tags.filter((value) => value.toLocaleLowerCase("fi-FI").includes(query.trim().toLocaleLowerCase("fi-FI"))).slice(0, 6)
+    : [];
 
   const filtered = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase("fi-FI");
@@ -54,7 +57,7 @@ export function HomeView() {
       </section>
 
       <section className="search-panel" aria-label="Reseptien haku ja suodatus">
-        <label className="search-field"><Search /><span className="sr-only">Hae reseptejä</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Hae nimellä, aineksella, tunnisteella…" autoComplete="off" />{query && <button className="icon-button" onClick={() => setQuery("")} aria-label="Tyhjennä haku"><X /></button>}</label>
+        <div className="search-field-wrap"><label className="search-field"><Search /><span className="sr-only">Hae reseptejä</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Hae nimellä, aineksella tai muulla tekstillä…" autoComplete="off" />{query && <button className="icon-button" onClick={() => setQuery("")} aria-label="Tyhjennä haku"><X /></button>}</label>{tagSuggestions.length > 0 && <div className="search-suggestions" role="listbox" aria-label="Tunniste-ehdotukset">{tagSuggestions.map((value) => <button type="button" key={value} onClick={() => { setTag(value); setQuery(""); }}><span>#{value}</span><small>{value} – tunniste</small></button>)}</div>}</div>
         <button className={`button filter-button ${filtersOpen || activeFilterCount ? "active" : ""}`} onClick={() => setFiltersOpen((value) => !value)} aria-expanded={filtersOpen}><SlidersHorizontal /> Suodata {activeFilterCount > 0 && <strong>{activeFilterCount}</strong>}</button>
         <label className="select-field compact"><span className="sr-only">Lajittelu</span><select value={sort} onChange={(event) => setSort(event.target.value as Sort)}><option value="updated">Viimeksi muokatut</option><option value="created">Viimeksi lisätyt</option><option value="alpha">Aakkosjärjestys</option><option value="fastest">Nopeimmat ensin</option><option value="favorites">Suosikit ensin</option></select><ChevronDown /></label>
       </section>
@@ -67,6 +70,7 @@ export function HomeView() {
         <label><span>Enintään</span><select value={maxMinutes} onChange={(event) => setMaxMinutes(event.target.value)}><option value="">Mikä tahansa aika</option><option value="15">15 minuuttia</option><option value="30">30 minuuttia</option><option value="60">1 tunti</option><option value="120">2 tuntia</option></select></label>
         {activeFilterCount > 0 && <button className="text-button" onClick={clearFilters}><X /> Tyhjennä suodattimet</button>}
       </section>}
+      {tag && <div className="active-tag-search"><span>#{tag}</span><strong>Tunnistehaku</strong><button onClick={() => setTag("")} aria-label={`Poista tunnistehaku ${tag}`}><X /></button></div>}
 
       {!query && !activeFilterCount && recipes.length > 0 && <div className="quick-stats">
         <button onClick={() => { setFavoritesOnly(false); clearFilters(); }}><span><UtensilsCrossed /></span><strong>{recipes.length}</strong><small>kaikki reseptit</small></button>
